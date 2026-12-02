@@ -7,3 +7,11 @@ allowBuilds:
   # The binary comes from the optional @sentry/cli-<platform> package; the script only
   # downloads one when optional dependencies are disabled.
   '@sentry/cli': false
+
+audit:
+  # Build-time only, no patched release in the same major yet: minimatch 10 via
+  # @expo/fingerprint, glob 13 via @sentry/bundler-plugins.
+  ignore:
+    - GHSA-g3hv-75wg-m249
+    - GHSA-c859-jr93-m5j4
+    - GHSA-qxr8-q827-836c
