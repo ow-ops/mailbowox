@@ -39,6 +39,7 @@ jobs:
           build-args: |
             EXPO_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN }}
             EXPO_PUBLIC_RELAY_URL=https://mailbowox-gateway.ow-ops.eu
+            EXPO_PUBLIC_GATEWAY_URL=https://mailbowox-gateway.ow-ops.eu
           push: true
           provenance: false
           tags: |

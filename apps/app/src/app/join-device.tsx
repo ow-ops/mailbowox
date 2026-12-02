@@ -25,9 +25,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
 import { handlesError } from '@/utils/query-client';
 import { encodeOffer, type LinkOffer, type LinkSession } from '@/vault/crypto';
-import { validGateway } from '@/vault/form';
+import { DEFAULT_GATEWAY_HOST, normalizeGateway, validGateway } from '@/vault/form';
 import { answerOffer, receiveVaultKey, startOffer, waitForJoiner, type Offer } from '@/vault/link';
-import { joinWithKey, normalizeGateway, unlockWithPassphrase } from '@/vault/sync';
+import { joinWithKey, unlockWithPassphrase } from '@/vault/sync';
 
 type Method = 'scan' | 'show' | 'passphrase' | 'file';
 
@@ -307,7 +307,7 @@ function ShowJoin({ firstRun }: { firstRun: boolean }) {
         value={gateway}
         onChangeText={setGateway}
         onSubmitEditing={show}
-        placeholder={t('settings.devices.gatewayPlaceholder')}
+        placeholder={DEFAULT_GATEWAY_HOST || t('settings.devices.gatewayPlaceholder')}
         accessibilityLabel={t('settings.devices.gateway')}
         autoCapitalize="none"
         autoCorrect={false}
@@ -339,7 +339,7 @@ function PassphraseJoin({ firstRun }: { firstRun: boolean }) {
       <TextField
         value={gateway}
         onChangeText={setGateway}
-        placeholder={t('settings.devices.gatewayPlaceholder')}
+        placeholder={DEFAULT_GATEWAY_HOST || t('settings.devices.gatewayPlaceholder')}
         accessibilityLabel={t('settings.devices.gateway')}
         autoCapitalize="none"
         autoCorrect={false}

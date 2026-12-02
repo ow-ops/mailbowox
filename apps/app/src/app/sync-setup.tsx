@@ -13,8 +13,8 @@ import { Spacing } from '@/constants/theme';
 import { isEmail } from '@/mail/address';
 import { handlesError } from '@/utils/query-client';
 import { showToast } from '@/utils/toast';
-import { MIN_PASSPHRASE, validGateway } from '@/vault/form';
-import { normalizeGateway, unlockWithPassphrase } from '@/vault/sync';
+import { DEFAULT_GATEWAY_HOST, MIN_PASSPHRASE, normalizeGateway, validGateway } from '@/vault/form';
+import { unlockWithPassphrase } from '@/vault/sync';
 
 export default function SyncSetupScreen() {
   const { t } = useTranslation();
@@ -48,14 +48,17 @@ export default function SyncSetupScreen() {
         <TextField
           value={gateway}
           onChangeText={setGateway}
-          placeholder={t('settings.devices.gatewayPlaceholder')}
+          placeholder={DEFAULT_GATEWAY_HOST || t('settings.devices.gatewayPlaceholder')}
           accessibilityLabel={t('settings.devices.gateway')}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
           textContentType="URL"
         />
-        <ThemedText type="meta">{t('settings.devices.gatewayHint')}</ThemedText>
+        <ThemedText type="meta">
+          {t('settings.devices.gatewayHint')}
+          {DEFAULT_GATEWAY_HOST && ` ${t('settings.devices.gatewayDefault', { host: DEFAULT_GATEWAY_HOST })}`}
+        </ThemedText>
       </View>
 
       <View style={styles.field}>

@@ -171,8 +171,6 @@ export function watchVault() {
   };
 }
 
-export const normalizeGateway = (url: string) => url.trim().replace(/\/+$/, '');
-
 export async function joinWithKey(gateway: string, key: Uint8Array) {
   await saveVaultKey(key);
   vaultStore.setState({ gateway, syncedAt: null, error: null });

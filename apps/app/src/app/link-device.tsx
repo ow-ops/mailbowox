@@ -17,7 +17,8 @@ import { handlesError } from '@/utils/query-client';
 import { encodeOffer, type LinkOffer, type LinkSession } from '@/vault/crypto';
 import { loadVaultKey } from '@/vault/key';
 import { answerOffer, sendVaultKey, startOffer, waitForJoiner, type Offer } from '@/vault/link';
-import { normalizeGateway, useVault } from '@/vault/sync';
+import { normalizeGateway } from '@/vault/form';
+import { useVault } from '@/vault/sync';
 
 type Method = 'show' | 'scan';
 
