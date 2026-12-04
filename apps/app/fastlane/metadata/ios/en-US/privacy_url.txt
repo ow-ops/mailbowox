@@ -1,1 +1,1 @@
-https://git.ow-ops.eu/ow-ops/mailbowox#privacy
+https://git.ow-ops.eu/ow-ops/mailbowox/src/branch/main/PRIVACY.md
