@@ -310,6 +310,9 @@ importers:
       expo-task-manager:
         specifier: ~58.0.14
         version: 58.0.15(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))
+      expo-web-browser:
+        specifier: ~58.1.0
+        version: 58.1.0(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -3774,6 +3777,12 @@ packages:
 
   expo-task-manager@58.0.15:
     resolution: {integrity: sha512-8kJ9RID0iY9sR+DHGKxW2LbjxNOTgUWW6gKqBOVS6l5AzhUcqMDQYMNgyJksL3FiVpoPO3R+Y5NWOSd+f/PDGQ==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
+
+  expo-web-browser@58.1.0:
+    resolution: {integrity: sha512-WNMMTyrXkKQt6Id7u4GnwrWO8UFw/cVl7oSUUwyo1X14lKdc7uE+1poW9VCuXzOog7QOjmQytBclWdeDW75K1A==}
     peerDependencies:
       expo: '*'
       react-native: '*'
@@ -10307,6 +10316,11 @@ snapshots:
       expo: 58.1.1(cee42bb191334c757625b54ff4cb3263)
       react-native: 0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1)
       unimodules-app-loader: 58.0.2
+
+  expo-web-browser@58.1.0(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1)):
+    dependencies:
+      expo: 58.1.1(cee42bb191334c757625b54ff4cb3263)
+      react-native: 0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1)
 
   expo@58.1.1(cee42bb191334c757625b54ff4cb3263):
     dependencies:

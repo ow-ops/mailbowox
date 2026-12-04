@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { addAccount, hasAccount, useAccounts } from '@/accounts/store';
+import { canSignIn, rememberToken, signIn as signInWith } from '@/accounts/oauth';
+import { addAccount, hasAccount, useAccounts, type SyncedAccount } from '@/accounts/store';
 import { pinAccountColor } from '@/accounts/use-account-color';
 import { Button } from '@/components/button';
 import { ErrorExplanation } from '@/components/error-explanation';
@@ -23,6 +24,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
 import { explainError } from '@/core/errors';
 import { handlesError } from '@/utils/query-client';
+import { invoke } from '@/utils/desktop';
 import { asksForRelay, savedRelayRefusesCode } from '@/utils/relay';
 import { usePref } from '@/prefs/store';
 
@@ -172,34 +174,61 @@ function AccountForm({ firstRun, onChangeRelay }: { firstRun: boolean; onChangeR
     },
   });
 
+  // False when the user closed the provider's sign-in page.
   const signIn = useMutation({
     meta: handlesError,
-    mutationFn: async (config: AccountConfig) => {
+    mutationFn: async (account: SyncedAccount) => {
       setStep('incoming');
+      const tokens = account.oauth ? await signInWith(account.oauth, account.email) : null;
+      if (account.oauth && !tokens) return false;
+      const { username, password } = account.credentials;
+      const config: AccountConfig = {
+        ...account,
+        credentials: tokens
+          ? { username, password: tokens.accessToken, method: 'xoauth2' }
+          : { username, password, method: 'password' },
+      };
       await core.verifyIncoming(config);
       setStep('outgoing');
       await core.verifyOutgoing(config);
-      setStep('contacts');
-      const carddav = await lookUp(core.discoverContacts(config), config.carddavUrl);
-      await addAccount(config, { carddav });
-      pinAccountColor(config.email);
+      // A contacts server takes a password, never an access token.
+      let carddav: string | undefined;
+      if (!tokens) {
+        setStep('contacts');
+        carddav = await lookUp(core.discoverContacts(config), config.carddavUrl);
+      }
+      const saved = tokens ? { ...account, credentials: { username, password: tokens.refreshToken } } : account;
+      const added = await addAccount(saved, { carddav });
+      if (tokens) rememberToken(added.id, tokens);
+      pinAccountColor(account.email);
+      return true;
     },
-    onSuccess: () => (router.canGoBack() ? router.back() : router.replace('/mail')),
+    onSuccess: (added) => {
+      if (!added) return;
+      if (router.canGoBack()) router.back();
+      else router.replace('/mail');
+    },
   });
 
   const duplicate = hasAccount(email);
 
+  // Some servers refuse passwords, also when the user typed them in.
+  const oauth = servers ? core.oauthProvider(servers.imap.host.trim()) : undefined;
   const missing = () => {
     if (!email.trim()) return t('accounts.add.needs.email');
     if (!isEmail(email.trim())) return t('accounts.add.needs.fullEmail');
-    if (!password) return t('accounts.add.needs.password');
+    if (oauth && !canSignIn(oauth)) {
+      return Platform.OS === 'web' && !invoke ? t('accounts.oauth.notInBrowser') : t('accounts.oauth.unavailable');
+    }
+    // Asked for once the servers are known: an OAuth sign-in takes none.
+    if (servers && !oauth && !password) return t('accounts.add.needs.password');
     const field = servers && missingServerField(servers);
     return field ? t(`accounts.add.needs.${field}`) : undefined;
   };
   const blocker = duplicate ? undefined : missing();
 
   // Which server failed; why it failed is the shared explanation under it.
-  const failedAt = (config: AccountConfig) => {
+  const failedAt = (config: SyncedAccount) => {
     if (step === 'contacts') return t('accounts.signIn.failed.contacts', { url: config.carddavUrl });
     const server = step === 'incoming' ? config.imap : config.smtp;
     return t(`accounts.signIn.failed.${step}`, { host: server.host, port: server.port });
@@ -237,7 +266,8 @@ function AccountForm({ firstRun, onChangeRelay }: { firstRun: boolean; onChangeR
       displayName: name.trim(),
       imap: { host: servers.imap.host.trim(), port: Number(servers.imap.port), security: servers.imap.security },
       smtp: { host: servers.smtp.host.trim(), port: Number(servers.smtp.port), security: servers.smtp.security },
-      credentials: { username: servers.username.trim(), password },
+      credentials: { username: servers.username.trim(), password: oauth ? '' : password },
+      oauth,
       carddavUrl: servers.carddavUrl.trim() || undefined,
     });
   };
@@ -281,22 +311,24 @@ function AccountForm({ firstRun, onChangeRelay }: { firstRun: boolean; onChangeR
           textContentType="emailAddress"
           returnKeyType="next"
         />
-        <TextField
-          value={password}
-          onChangeText={(value) => {
-            setPassword(value);
-            signIn.reset();
-          }}
-          onSubmitEditing={() => !blocker && !duplicate && submit()}
-          placeholder={t('accounts.add.password')}
-          accessibilityLabel={t('accounts.add.password')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="current-password"
-          textContentType="password"
-          secureTextEntry
-          returnKeyType="go"
-        />
+        {!oauth && (
+          <TextField
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              signIn.reset();
+            }}
+            onSubmitEditing={() => !blocker && !duplicate && submit()}
+            placeholder={t('accounts.add.password')}
+            accessibilityLabel={t('accounts.add.password')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            textContentType="password"
+            secureTextEntry
+            returnKeyType="go"
+          />
+        )}
         {duplicate && (
           <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
             {t('accounts.add.errors.duplicate')}
@@ -464,7 +496,9 @@ function AccountForm({ firstRun, onChangeRelay }: { firstRun: boolean; onChangeR
 
       <View style={styles.submit}>
         <Button
-          label={servers ? t('accounts.add.signIn') : t('accounts.add.continue')}
+          label={
+            oauth ? t(`accounts.oauth.signIn.${oauth}`) : servers ? t('accounts.add.signIn') : t('accounts.add.continue')
+          }
           onPress={submit}
           disabled={duplicate || !!blocker}
           loading={discover.isPending || signIn.isPending}

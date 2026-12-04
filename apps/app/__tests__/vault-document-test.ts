@@ -39,7 +39,7 @@ describe('vault document', () => {
 
   it('writes a version', () => {
     const written = JSON.parse(new TextDecoder().decode(encodeDocument(decodeDocument(bytes(stored)))));
-    expect(written.version).toBe(1);
+    expect(written.version).toBe(2);
   });
 
   it('keeps account fields this version does not know', () => {
@@ -61,7 +61,7 @@ describe('vault document', () => {
   });
 
   it('refuses a newer version with an explanation', () => {
-    expect(() => decodeDocument(bytes({ ...stored, version: 2 }))).toThrow(/newer version/);
+    expect(() => decodeDocument(bytes({ ...stored, version: 3 }))).toThrow(/newer version/);
   });
 
   it.each([

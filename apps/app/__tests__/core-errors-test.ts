@@ -10,6 +10,7 @@ jest.mock('@mailbowox/core-native', () => {
     Security: anyEnum,
     MailboxRole: anyEnum,
     TlsFailure: anyEnum,
+    AuthMethod: anyEnum,
     verifyOutgoing: () => Promise.reject(coreError('Tls', 'invalid peer certificate: Expired', 'Certificate')),
     verifyIncoming: () => Promise.reject(coreError('Protocol', 'unexpected greeting from the server')),
     configureRelay: () => {
@@ -23,7 +24,7 @@ const config = {
   displayName: '',
   imap: { host: 'h', port: 993, security: 'tls' as const },
   smtp: { host: 'h', port: 465, security: 'tls' as const },
-  credentials: { username: 'a', password: 'p' },
+  credentials: { username: 'a', password: 'p', method: 'password' as const },
 };
 
 describe('core errors', () => {

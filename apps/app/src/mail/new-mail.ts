@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { renewsAt } from '@/accounts/oauth';
 import { accountConfig, getAccount, getAccounts } from '@/accounts/store';
 import type { MessageSummary } from '@/core';
+import { errorKind } from '@/core/errors';
 import { t } from '@/i18n';
 import { invoke } from '@/utils/desktop';
 import { readItem, removeItem, writeItem } from '@/utils/kv';
@@ -26,20 +28,35 @@ export async function setNotifyNewMail(account: string, on: boolean) {
 }
 
 let handing = Promise.resolve();
+let renewal: ReturnType<typeof setTimeout> | undefined;
+const RETRY = 60_000;
 
-// The desktop shell watches these inboxes itself, also from the tray. It gets the whole list, passwords
-// included, each time it may have changed; calls run in order, so the last list wins.
+// The desktop shell watches these inboxes itself, also from the tray. It gets the whole list, passwords and
+// access tokens included, each time it may have changed; calls run in order, so the last list wins. An access
+// token expires within the hour, so the list goes again once the earliest is due for renewal.
 export function watchDesktopInboxes() {
   const hand = async () => {
     if (!invoke) return;
+    clearTimeout(renewal);
     const accounts = [];
+    const renewals = [];
     for (const account of getAccounts().filter(({ id }) => notifiesNewMail(id))) {
-      const config = await accountConfig(account).catch(() => null);
+      const config = await accountConfig(account).catch((error: unknown) => {
+        // Offline or a provider hiccup: try that account again soon. A refused sign-in waits for the user.
+        if (account.oauth && errorKind(error) !== 'signIn') renewals.push(Date.now() + RETRY);
+        return null;
+      });
       if (!config) continue;
-      const { username, password } = config.credentials;
-      accounts.push({ id: account.id, imap: config.imap, username, password });
+      const { username, password, method } = config.credentials;
+      accounts.push({ id: account.id, imap: config.imap, username, password, method });
+      const renews = renewsAt(account.id);
+      if (account.oauth && renews) renewals.push(renews);
     }
     await invoke('watch_inboxes', { accounts });
+    if (renewals.length) {
+      const due = Math.max(Math.min(...renewals) - Date.now(), RETRY);
+      renewal = setTimeout(() => void watchDesktopInboxes(), due);
+    }
   };
   handing = handing.then(hand, hand);
   return handing;

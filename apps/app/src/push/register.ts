@@ -60,6 +60,8 @@ async function deviceKeys() {
 }
 
 async function register(account: Account, device: Device) {
+  // An OAuth account's tokens stay on the device.
+  if (account.oauth) throw new Error(t('settings.notifications.noPush'));
   const config = await accountConfig(account);
   const keys = await deviceKeys();
   const response = await fetch(`${GATEWAY_URL}/push/register`, {

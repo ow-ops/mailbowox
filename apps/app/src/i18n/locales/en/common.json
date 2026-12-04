@@ -13,7 +13,8 @@
     "relay": "The web relay couldn't open a connection to the server. Check the server name and port, and the relay in Settings.",
     "unreachable": "Couldn't reach the server. Check your connection, and the server name and port.",
     "server": "The server returned an error. Try again in a moment.",
-    "device": "Couldn't read or save data on this device."
+    "device": "Couldn't read or save data on this device.",
+    "signIn": "This account needs you to sign in again, from its settings."
   },
   "offline": {
     "title": "You're offline",

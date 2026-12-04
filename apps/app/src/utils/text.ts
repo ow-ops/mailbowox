@@ -1,5 +1,11 @@
 const MARKS = /[\u0300-\u036f]/g;
 
+export const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
 // Folds case and accents, so "elise" finds "Élise".
 export const normalize = (text: string) => text.normalize('NFD').replace(MARKS, '').toLowerCase();
 

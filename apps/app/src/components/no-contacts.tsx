@@ -6,7 +6,8 @@ import { useFindContacts } from '@/contacts/actions';
 
 export function NoContacts({ syncing }: { syncing: boolean }) {
   const { t } = useTranslation();
-  const missing = useAccounts().filter((account) => !account.carddav);
+  // Contacts servers take a password: an OAuth account has none to look for.
+  const missing = useAccounts().filter((account) => !account.carddav && !account.oauth);
   const find = useFindContacts(missing);
 
   return (

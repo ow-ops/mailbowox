@@ -61,7 +61,9 @@
     "failed": "The notification server couldn't take this account (error {{status}}).",
     "poll": "Check for new mail without push",
     "pollExplanation": "Your phone checks this inbox itself now and then, every 15 minutes at best on Android and less often on iPhone, and tells you of new mail. Used while push is off.",
-    "denied": "Notifications are off for mailbowox in the system settings."
+    "denied": "Notifications are off for mailbowox in the system settings.",
+    "pollOAuth": "Your phone checks this inbox itself now and then, every 15 minutes at best on Android and less often on iPhone, and tells you of new mail. Push isn't offered for this account: its sign-in never leaves this device.",
+    "noPush": "Push isn't offered for accounts that sign in with Microsoft."
   },
   "contacts": {
     "none": "No contacts found yet"

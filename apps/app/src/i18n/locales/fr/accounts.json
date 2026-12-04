@@ -96,5 +96,21 @@
   "errors": {
     "removed": "Ce compte a été supprimé.",
     "missingPassword": "Le mot de passe de {{email}} est absent de cet appareil. Supprimez le compte puis ajoutez-le à nouveau."
+  },
+  "oauth": {
+    "signIn": {
+      "microsoft": "Se connecter avec Microsoft"
+    },
+    "signInAgain": "Se reconnecter",
+    "signInAgainHint": "Ouvre la page de connexion de Microsoft. Nécessaire quand la connexion a expiré, ou après un changement du mot de passe du compte.",
+    "signInFor": "Se connecter à {{email}}",
+    "signedIn": "Connecté à {{email}}",
+    "done": "Vous êtes connecté. Fermez cet onglet et revenez à mailbowox.",
+    "notInBrowser": "Les comptes Outlook et Microsoft 365 se connectent depuis l’application mailbowox sur votre téléphone ou votre ordinateur, pas dans un navigateur.",
+    "unavailable": "Cette version de mailbowox ne peut pas se connecter à Outlook ou Microsoft 365.",
+    "errors": {
+      "failed": "La connexion n’a pas abouti. Réessayez.",
+      "expired": "La connexion de ce compte a expiré ou a été révoquée. Reconnectez-vous depuis ses réglages."
+    }
   }
 }

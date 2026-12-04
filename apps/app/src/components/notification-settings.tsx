@@ -35,10 +35,14 @@ export function NotificationSettings({ account }: { account: Account }) {
   }
   return (
     <Section title={t('settings.notifications.title')}>
-      {!!GATEWAY_URL && (
+      {!!GATEWAY_URL && !account.oauth && (
         <ToggleRow title={t('settings.notifications.toggle')} detail={t('settings.notifications.explanation')} {...push} />
       )}
-      <ToggleRow title={t('settings.notifications.poll')} detail={t('settings.notifications.pollExplanation')} {...poll} />
+      <ToggleRow
+        title={t('settings.notifications.poll')}
+        detail={account.oauth ? t('settings.notifications.pollOAuth') : t('settings.notifications.pollExplanation')}
+        {...poll}
+      />
     </Section>
   );
 }

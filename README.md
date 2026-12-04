@@ -19,7 +19,7 @@ Status: pre-release. The app has no store listing yet.
 - **New-mail notifications**, if you turn them on.
 - Keyboard shortcuts on the web, light and dark themes, English and French.
 
-Gmail and Outlook aren't supported yet.
+Outlook and Microsoft 365 accounts sign in on Microsoft's page, in the phone and desktop apps. Gmail isn't supported yet.
 
 ## Get the app
 

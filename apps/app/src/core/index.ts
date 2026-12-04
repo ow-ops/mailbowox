@@ -2,6 +2,7 @@ import * as native from '@mailbowox/core-native';
 
 import type {
   AccountConfig,
+  AuthMethod,
   Category,
   ListFilter,
   Core,
@@ -14,6 +15,7 @@ import type {
   MailSession,
   MailStore,
   MessageSummary,
+  OAuthProvider,
   QueuedMessage,
   Security,
   ServerConfig,
@@ -30,6 +32,9 @@ const toSecurity = (security: Security) => native.Security[capitalize(security)]
 const fromSecurity = (security: native.Security) => uncapitalize(native.Security[security]) as Security;
 const fromRole = (role: native.MailboxRole) => uncapitalize(native.MailboxRole[role]) as MailboxRole;
 const fromTlsFailure = (reason: native.TlsFailure) => uncapitalize(native.TlsFailure[reason]) as TlsFailure;
+const toAuthMethod = (method: AuthMethod) => native.AuthMethod[capitalize(method)];
+const fromOAuthProvider = (provider: native.OAuthProvider) =>
+  uncapitalize(native.OAuthProvider[provider]) as OAuthProvider;
 
 const noFlags: Flags = { seen: false, flagged: false, answered: false, draft: false, deleted: false };
 
@@ -40,6 +45,7 @@ const toConfig = (config: AccountConfig): native.AccountConfig => ({
   ...config,
   imap: toServer(config.imap),
   smtp: toServer(config.smtp),
+  credentials: { ...config.credentials, method: toAuthMethod(config.credentials.method) },
 });
 
 const toCategory = (category: Category) => native.Category[capitalize(category)];
@@ -239,6 +245,10 @@ export const core = explainErrors<Core>({
   buildMessage: async (draft) => native.buildMessage(draft),
   configureRelay: (url, token) => native.configureRelay(url, token),
   htmlToText: (html) => native.htmlToText(html),
+  oauthProvider: (imapHost) => {
+    const provider = native.oauthProvider(imapHost);
+    return provider === undefined ? undefined : fromOAuthProvider(provider);
+  },
   passwordKey: async (password, salt) => new Uint8Array(await native.passwordKey(password, salt.slice().buffer)),
   discoverContacts: (config) => native.discoverContacts(toConfig(config)),
   createContact: (config, addressBook, draft) => native.createContact(toConfig(config), addressBook, draft),

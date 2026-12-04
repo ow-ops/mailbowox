@@ -13,16 +13,26 @@ pub struct ServerConfig {
     pub security: Security,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AuthMethod {
+    Password,
+    /// `password` holds an OAuth 2.0 access token, sent with SASL XOAUTH2,
+    /// which Gmail and Outlook take on both IMAP and SMTP.
+    Xoauth2,
+}
+
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Credentials {
     pub username: String,
     pub password: String,
+    pub method: AuthMethod,
 }
 
 impl std::fmt::Debug for Credentials {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Credentials")
             .field("username", &self.username)
+            .field("method", &self.method)
             .finish_non_exhaustive()
     }
 }
@@ -202,6 +212,11 @@ pub struct Draft {
     /// Kept in rows of their own by the outbox.
     #[serde(skip)]
     pub attachments: Vec<OutgoingAttachment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum OAuthProvider {
+    Microsoft,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

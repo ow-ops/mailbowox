@@ -1,9 +1,10 @@
 import { AppState, Platform } from 'react-native';
 
+import { forgetToken } from '@/accounts/oauth';
 import { accountConfig, getAccount } from '@/accounts/store';
 import { core, type MailSession } from '@/core';
 
-import { keepsConnection } from '@/core/errors';
+import { coreErrorKind, keepsConnection } from '@/core/errors';
 
 const sessions = new Map<string, Promise<MailSession>>();
 // One call can take several steps, so a session is only logged out once its calls settle.
@@ -30,7 +31,11 @@ function replaceSuspended() {
 function connect(accountId: string) {
   const session = accountConfig(getAccount(accountId)).then((config) => core.connect(config));
   sessions.set(accountId, session);
-  session.catch(() => forget(accountId, session));
+  session.catch((error: unknown) => {
+    forget(accountId, session);
+    // An access token the server refused is renewed for the next connection.
+    if (coreErrorKind(error) === 'auth') forgetToken(accountId);
+  });
   return session;
 }
 

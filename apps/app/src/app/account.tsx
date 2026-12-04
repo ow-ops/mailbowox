@@ -1,9 +1,11 @@
+import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { forgetAccount } from '@/accounts/forget';
 import { accountLabel, ACCOUNT_HUES, HUE_NAMES } from '@/accounts/colors';
-import { useAccounts, type Account } from '@/accounts/store';
+import { canSignIn, signIn } from '@/accounts/oauth';
+import { replaceRefreshToken, useAccounts, type Account } from '@/accounts/store';
 import { setAccountColor, useAccountHues } from '@/accounts/use-account-color';
 import { useFindContacts } from '@/contacts/actions';
 import { AccountSwatch } from '@/components/account-mark';
@@ -12,6 +14,7 @@ import { Row, Section, SettingsScreen } from '@/components/settings';
 import { useThemeState } from '@/hooks/use-theme';
 import { core, type ServerConfig } from '@/core';
 import { explainError } from '@/core/errors';
+import { closeSession } from '@/mail/session';
 import { signatureHtml } from '@/mail/rich';
 import { confirmAction } from '@/utils/dialog';
 import { showError } from '@/utils/toast';
@@ -31,6 +34,21 @@ function AccountSettings({ account }: { account: Account }) {
   const hue = useAccountHues()[account.email.toLowerCase()];
   const several = useAccounts().length > 1;
   const ownTheme = !!useThemeState().byAccount[account.email.toLowerCase()];
+  const { oauth } = account;
+  const signInAgain = useMutation({
+    mutationFn: async () => {
+      const tokens = oauth && (await signIn(oauth, account.email));
+      if (!tokens) return;
+      // The provider page may have been signed in with another account than this one.
+      await core.verifyIncoming({
+        ...account,
+        credentials: { username: account.username, password: tokens.accessToken, method: 'xoauth2' },
+      });
+      await replaceRefreshToken(account.id, tokens);
+      // The open connection logged in with the old token; the next call opens one with the new.
+      await closeSession(account.id);
+    },
+  });
 
   const server = ({ host, port, security }: ServerConfig) =>
     t('settings.account.server', { host, port, security: t(`accounts.servers.security.${security}`) });
@@ -58,7 +76,15 @@ function AccountSettings({ account }: { account: Account }) {
         <Row title={t('accounts.servers.imap')} detail={server(account.imap)} />
         <Row title={t('accounts.servers.smtp')} detail={server(account.smtp)} />
         <Row title={t('accounts.servers.username')} detail={account.username} />
-        {account.carddav ? (
+        {oauth && canSignIn(oauth) && (
+          <Row
+            title={t('accounts.oauth.signInAgain')}
+            detail={t('accounts.oauth.signInAgainHint')}
+            loading={signInAgain.isPending}
+            onPress={() => signInAgain.mutate()}
+          />
+        )}
+        {oauth ? null : account.carddav ? (
           <Row title={t('settings.account.contacts')} detail={hostOf(account.carddav)} />
         ) : (
           <Row

@@ -2,6 +2,7 @@ import { screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import AddAccountScreen from '@/app/add-account';
+import { canSignIn, rememberToken, signIn } from '@/accounts/oauth';
 import { addAccount, hasAccount } from '@/accounts/store';
 import { core } from '@/core';
 import { savedRelayRefusesCode } from '@/utils/relay';
@@ -21,10 +22,12 @@ jest.mock('@/core', () => ({
     verifyIncoming: jest.fn(),
     verifyOutgoing: jest.fn(),
     discoverContacts: jest.fn(),
+    oauthProvider: (host: string) => (host === 'outlook.office365.com' ? 'microsoft' : undefined),
   },
 }));
+jest.mock('@/accounts/oauth', () => ({ canSignIn: jest.fn(), signIn: jest.fn(), rememberToken: jest.fn() }));
 jest.mock('@/accounts/store', () => ({
-  addAccount: jest.fn(),
+  addAccount: jest.fn(async () => ({ id: 'new' })),
   hasAccount: jest.fn(() => false),
   useAccounts: () => [{ id: 'a', email: 'a@example.com' }],
 }));
@@ -58,9 +61,10 @@ describe('add account', () => {
     verifyIncoming.mockResolvedValue(undefined);
     verifyOutgoing.mockResolvedValue(undefined);
     discoverContacts.mockResolvedValue(undefined);
+    (canSignIn as jest.Mock).mockReturnValue(true);
   });
 
-  it('says what Continue is waiting for until there is a full address and a password', async () => {
+  it('says what Continue is waiting for until there is a full address', async () => {
     const user = userEvent.setup();
     await renderWithQueries(<AddAccountScreen />);
     const next = () => screen.getByRole('button', { name: 'Continue' });
@@ -74,11 +78,22 @@ describe('add account', () => {
 
     await user.clear(screen.getByLabelText('Email address'));
     await user.type(screen.getByLabelText('Email address'), 'me@example.org');
-    expect(screen.getByText('Enter your password to continue.')).toBeOnTheScreen();
-
-    await user.type(screen.getByLabelText('Password'), 'secret');
     expect(next()).toBeEnabled();
     expect(screen.queryByText(/to continue\.$/)).toBeNull();
+  });
+
+  it('holds Sign in until there is a password for the servers found', async () => {
+    discover.mockResolvedValue(found);
+    const user = userEvent.setup();
+    await renderWithQueries(<AddAccountScreen />);
+    await user.type(screen.getByLabelText('Email address'), 'me@example.org');
+    await user.press(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Enter your password to continue.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
   it('tells the user when the account is already added', async () => {
@@ -106,10 +121,78 @@ describe('add account', () => {
       email: 'me@example.org',
       imap: found.imap,
       smtp: found.smtp,
-      credentials: { username: 'me@example.org', password: 'secret' },
+      credentials: { username: 'me@example.org', password: 'secret', method: 'password' },
     });
     expect(verifyIncoming).toHaveBeenCalledWith(config);
     expect(verifyOutgoing).toHaveBeenCalledWith(config);
+  });
+
+  describe('with a host that only takes OAuth', () => {
+    const outlook = { ...found, imap: { host: 'outlook.office365.com', port: 993, security: 'tls' } };
+    const tokens = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 1 };
+
+    async function continueWith(email: string) {
+      discover.mockResolvedValue(outlook);
+      const user = userEvent.setup();
+      await renderWithQueries(<AddAccountScreen />);
+      await user.type(screen.getByLabelText('Email address'), email);
+      await user.press(screen.getByRole('button', { name: 'Continue' }));
+      return user;
+    }
+
+    it('signs in on the provider page, checks the servers with the access token and keeps the refresh token', async () => {
+      (signIn as jest.Mock).mockResolvedValue(tokens);
+      const user = await continueWith('me@outlook.com');
+
+      expect(screen.queryByLabelText('Password')).toBeNull();
+      await user.press(await screen.findByRole('button', { name: 'Sign in with Microsoft' }));
+
+      await waitFor(() => expect(addAccount).toHaveBeenCalled());
+      expect(signIn).toHaveBeenCalledWith('microsoft', 'me@outlook.com');
+      const checked = expect.objectContaining({
+        credentials: { username: 'me@example.org', password: 'access', method: 'xoauth2' },
+      });
+      expect(verifyIncoming).toHaveBeenCalledWith(checked);
+      expect(verifyOutgoing).toHaveBeenCalledWith(checked);
+      expect(discoverContacts).not.toHaveBeenCalled();
+      expect(addAccount).toHaveBeenCalledWith(
+        expect.objectContaining({ oauth: 'microsoft', credentials: { username: 'me@example.org', password: 'refresh' } }),
+        { carddav: undefined },
+      );
+      expect(rememberToken).toHaveBeenCalledWith('new', tokens);
+    });
+
+    it('adds nothing when the user closes the provider page', async () => {
+      (signIn as jest.Mock).mockResolvedValue(null);
+      const user = await continueWith('me@outlook.com');
+      await user.press(await screen.findByRole('button', { name: 'Sign in with Microsoft' }));
+
+      await waitFor(() => expect(signIn).toHaveBeenCalled());
+      expect(verifyIncoming).not.toHaveBeenCalled();
+      expect(addAccount).not.toHaveBeenCalled();
+    });
+
+    it('switches to the provider page when the user types such a host in', async () => {
+      discover.mockRejectedValue(coreError('Network', 'offline'));
+      const user = userEvent.setup();
+      await renderWithQueries(<AddAccountScreen />);
+      await user.type(screen.getByLabelText('Email address'), 'me@contoso.com');
+      await user.press(screen.getByRole('button', { name: 'Continue' }));
+
+      await user.type(await screen.findByLabelText('IMAP server'), 'outlook.office365.com');
+      expect(screen.queryByLabelText('Password')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeOnTheScreen();
+    });
+
+    it('says to use the app when a browser cannot sign in', async () => {
+      const platform = jest.replaceProperty(Platform, 'OS', 'web');
+      (canSignIn as jest.Mock).mockReturnValue(false);
+      await continueWith('me@outlook.com');
+
+      expect(await screen.findByText(/sign in from the mailbowox app on your phone or computer/)).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeDisabled();
+      platform.restore();
+    });
   });
 
   it('blames a refused access code, not the domain, and offers to change the relay', async () => {

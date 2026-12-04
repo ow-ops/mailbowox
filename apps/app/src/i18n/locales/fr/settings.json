@@ -61,7 +61,9 @@
     "failed": "Le serveur de notifications n’a pas pu prendre ce compte (erreur {{status}}).",
     "poll": "Vérifier les nouveaux messages sans push",
     "pollExplanation": "Votre téléphone vérifie lui-même cette boîte de temps en temps, au mieux toutes les 15 minutes sur Android et moins souvent sur iPhone, et vous prévient des nouveaux messages. Utilisé quand le push est désactivé.",
-    "denied": "Les notifications de mailbowox sont désactivées dans les réglages du système."
+    "denied": "Les notifications de mailbowox sont désactivées dans les réglages du système.",
+    "pollOAuth": "Votre téléphone vérifie lui-même cette boîte de temps en temps, au mieux toutes les 15 minutes sur Android et moins souvent sur iPhone, et vous prévient des nouveaux messages. Le push n’est pas proposé pour ce compte : sa connexion ne quitte jamais cet appareil.",
+    "noPush": "Le push n’est pas proposé pour les comptes qui se connectent avec Microsoft."
   },
   "contacts": {
     "none": "Aucun contact trouvé pour l’instant"

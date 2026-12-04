@@ -180,7 +180,8 @@ mod tests {
     use std::net::{TcpStream, ToSocketAddrs};
 
     use mailbowox_core::{
-        AccountConfig, Address, Credentials, Draft, Security, ServerConfig, send_message,
+        AccountConfig, Address, AuthMethod, Credentials, Draft, Security, ServerConfig,
+        send_message,
     };
     use tokio::sync::mpsc;
     use tokio::time::timeout;
@@ -262,6 +263,7 @@ mod tests {
             credentials: Credentials {
                 username: "bob@mailbowox.test".into(),
                 password: "mailbowox-dev".into(),
+                method: AuthMethod::Password,
             },
             carddav_url: None,
         };

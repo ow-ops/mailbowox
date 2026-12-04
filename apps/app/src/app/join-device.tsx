@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { openBackup } from '@/accounts/backup';
+import { canSignIn, signIn as signInWith, type Tokens } from '@/accounts/oauth';
 import { importAccounts, type SharePart } from '@/accounts/share';
 import { getAccounts, hasAccount, type SyncedAccount } from '@/accounts/store';
 import { Button } from '@/components/button';
@@ -172,20 +173,39 @@ function ScanJoin({ firstRun }: { firstRun: boolean }) {
 
 function SharedPasswords({ accounts, onDone }: { accounts: SyncedAccount[]; onDone: () => void }) {
   const { t } = useTranslation();
-  const missing = accounts.filter((account) => !account.credentials.password && !hasAccount(account.email));
+  // An OAuth account that can't sign in here, as in a browser, comes along as is and says why once used.
+  const missing = accounts.filter(
+    (account) =>
+      !account.credentials.password && !hasAccount(account.email) && (!account.oauth || canSignIn(account.oauth)),
+  );
   const [passwords, setPasswords] = useState<Record<string, string>>({});
+  const [signedIn, setSignedIn] = useState<Record<string, Tokens>>({});
   const [failed, setFailed] = useState<string | null>(null);
+
+  const signInTo = useMutation({
+    meta: handlesError,
+    mutationFn: async (account: SyncedAccount) => {
+      const tokens = account.oauth && (await signInWith(account.oauth, account.email));
+      if (tokens) setSignedIn((current) => ({ ...current, [account.email]: tokens }));
+    },
+  });
 
   const add = useMutation({
     meta: handlesError,
     mutationFn: async () => {
-      const typed = missing.map((account) => ({
-        ...account,
-        credentials: { ...account.credentials, password: passwords[account.email] },
-      }));
-      for (const account of typed) {
+      const typed = [];
+      for (const account of missing) {
+        const { username } = account.credentials;
+        const tokens = signedIn[account.email];
+        const password = tokens ? tokens.refreshToken : passwords[account.email];
         setFailed(account.email);
-        await core.verifyIncoming(account);
+        await core.verifyIncoming({
+          ...account,
+          credentials: tokens
+            ? { username, password: tokens.accessToken, method: 'xoauth2' }
+            : { username, password, method: 'password' },
+        });
+        typed.push({ ...account, credentials: { username, password } });
       }
       setFailed(null);
       await importAccounts([...accounts.filter((account) => !missing.includes(account)), ...typed]);
@@ -196,19 +216,35 @@ function SharedPasswords({ accounts, onDone }: { accounts: SyncedAccount[]; onDo
   return (
     <View style={styles.group}>
       <ThemedText>{t('settings.devices.join.passwords')}</ThemedText>
-      {missing.map((account) => (
-        <TextField
-          key={account.email}
-          value={passwords[account.email] ?? ''}
-          onChangeText={(value) => setPasswords((current) => ({ ...current, [account.email]: value }))}
-          placeholder={account.email}
-          accessibilityLabel={t('settings.devices.join.passwordFor', { email: account.email })}
-          autoCapitalize="none"
-          autoCorrect={false}
-          textContentType="password"
-          secureTextEntry
-        />
-      ))}
+      {missing.map((account) =>
+        account.oauth ? (
+          <Button
+            key={account.email}
+            label={
+              signedIn[account.email]
+                ? t('accounts.oauth.signedIn', { email: account.email })
+                : t('accounts.oauth.signInFor', { email: account.email })
+            }
+            variant="outline"
+            onPress={() => signInTo.mutate(account)}
+            disabled={!!signedIn[account.email] || signInTo.isPending}
+            loading={signInTo.isPending && signInTo.variables === account}
+          />
+        ) : (
+          <TextField
+            key={account.email}
+            value={passwords[account.email] ?? ''}
+            onChangeText={(value) => setPasswords((current) => ({ ...current, [account.email]: value }))}
+            placeholder={account.email}
+            accessibilityLabel={t('settings.devices.join.passwordFor', { email: account.email })}
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="password"
+            secureTextEntry
+          />
+        ),
+      )}
+      {signInTo.isError && <ErrorExplanation {...explainError(signInTo.error)} />}
       {add.isError && (
         <View accessibilityLiveRegion="assertive">
           {failed && (
@@ -222,7 +258,7 @@ function SharedPasswords({ accounts, onDone }: { accounts: SyncedAccount[]; onDo
       <Button
         label={t('settings.devices.join.addAccounts')}
         onPress={() => add.mutate()}
-        disabled={missing.some((account) => !passwords[account.email])}
+        disabled={missing.some((account) => (account.oauth ? !signedIn[account.email] : !passwords[account.email]))}
         loading={add.isPending}
       />
     </View>

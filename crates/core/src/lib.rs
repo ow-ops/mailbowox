@@ -69,6 +69,17 @@ pub fn html_to_text(html: String) -> String {
     text::html_to_text(&html)
 }
 
+/// The provider whose OAuth sign-in a server takes in place of a password.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands strings over by value"
+)]
+pub fn oauth_provider(imap_host: String) -> Option<OAuthProvider> {
+    providers::oauth(&imap_host)
+}
+
 /// Sets the gateway (`http://` or `https://`) whose `/relay` the web build
 /// tunnels connections through; `Invalid` for another scheme. Native builds
 /// connect directly and ignore it. The token goes in the WebSocket

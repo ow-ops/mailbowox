@@ -43,6 +43,14 @@ beforeEach(() => {
 });
 
 describe('push registration', () => {
+  it('never hands the gateway an account that signs in with OAuth', async () => {
+    await expect(enablePush({ id: 'a2', oauth: 'microsoft' } as typeof account)).rejects.toThrow(
+      'settings.notifications.noPush',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(isPushOn('a2')).toBe(false);
+  });
+
   it('keeps the secret the gateway issues and presents it to unregister', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ id: 'r1', secret: 's3cret' }, { status: 201 }));
     await enablePush(account);

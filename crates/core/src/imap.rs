@@ -37,14 +37,14 @@ use io_imap::{
         sequence::{SeqOrUid, Sequence, SequenceSet},
     },
 };
-use io_sasl::login::SaslLoginCreds;
+use io_sasl::{login::SaslLoginCreds, mechanism::Sasl, xoauth2::SaslXoauth2Creds};
 use web_time::Instant;
 
 use crate::{
     error::{CoreError, TlsFailure},
     tls::{ANSWER_TIMEOUT, GREETING_TIMEOUT, SecureStream},
     transport::{self, AddrFilter},
-    types::{Credentials, Security, ServerConfig},
+    types::{AuthMethod, Credentials, Security, ServerConfig},
 };
 
 const MAX_MESSAGE: u32 = 64 * 1024 * 1024;
@@ -69,9 +69,16 @@ impl ImapConn {
         credentials: &Credentials,
         allowed: Option<AddrFilter>,
     ) -> Result<Self, CoreError> {
-        let sasl = SaslLoginCreds {
-            username: credentials.username.clone(),
-            password: credentials.password.clone().into(),
+        let (username, secret) = (credentials.username.clone(), credentials.password.clone());
+        let sasl = match credentials.method {
+            AuthMethod::Password => Sasl::from(SaslLoginCreds {
+                username,
+                password: secret.into(),
+            }),
+            AuthMethod::Xoauth2 => Sasl::from(SaslXoauth2Creds {
+                username,
+                token: secret.into(),
+            }),
         };
         let mut conn = Self::connect(server, Some(sasl), allowed).await?;
         conn.enable_qresync().await?;
@@ -89,7 +96,7 @@ impl ImapConn {
 
     async fn connect(
         server: &ServerConfig,
-        sasl: Option<SaslLoginCreds>,
+        sasl: Option<Sasl>,
         allowed: Option<AddrFilter>,
     ) -> Result<Self, CoreError> {
         let (host, port) = (server.host.clone(), server.port);

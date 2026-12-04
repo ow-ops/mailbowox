@@ -2,6 +2,8 @@ import { p256 } from '@noble/curves/nist.js';
 import { getRandomBytes } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
+import { base64url } from '@/utils/text';
+
 import { PUSH_KEYCHAIN_SERVICE, PUSH_KEYS_KEY } from './config';
 
 // Read while the phone is locked: by the notification service extension on iOS, the push task on Android.
@@ -11,13 +13,6 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 export type PushKeys = { privateKey: string; publicKey: string; auth: string };
-
-function base64url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-}
 
 export function createPushKeys(randomBytes: (length: number) => Uint8Array): PushKeys {
   const { secretKey } = p256.keygen(randomBytes(48));

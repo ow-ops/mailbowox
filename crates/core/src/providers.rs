@@ -3,7 +3,7 @@
 //! its MX. Entries come from the hosts' help pages; all use the full address
 //! as username.
 
-use crate::types::{DiscoveredSettings, Security, ServerConfig};
+use crate::types::{DiscoveredSettings, OAuthProvider, Security, ServerConfig};
 
 pub(crate) struct Provider {
     domains: &'static [&'static str],
@@ -57,6 +57,20 @@ const PROVIDERS: &[Provider] = &[
     },
 ];
 
+/// Incoming servers that refuse passwords: Microsoft turned them off for IMAP and SMTP on
+/// Outlook.com and Microsoft 365.
+const OAUTH_HOSTS: &[(&str, OAuthProvider)] = &[
+    ("outlook.office365.com", OAuthProvider::Microsoft),
+    ("imap-mail.outlook.com", OAuthProvider::Microsoft),
+];
+
+pub(crate) fn oauth(imap_host: &str) -> Option<OAuthProvider> {
+    OAUTH_HOSTS
+        .iter()
+        .find(|(host, _)| host.eq_ignore_ascii_case(imap_host))
+        .map(|&(_, provider)| provider)
+}
+
 pub(crate) fn find(domain: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|provider| {
         provider
@@ -92,6 +106,15 @@ mod tests {
         let mx = find("MessagingEngine.com").expect("fastmail by its mail exchanger");
         assert_eq!(mx.imap, "imap.fastmail.com");
         assert!(find("example.org").is_none());
+    }
+
+    #[test]
+    fn microsoft_hosted_mail_signs_in_with_oauth() {
+        assert_eq!(
+            oauth("Outlook.Office365.com"),
+            Some(OAuthProvider::Microsoft)
+        );
+        assert_eq!(oauth("imap.fastmail.com"), None);
     }
 
     #[test]

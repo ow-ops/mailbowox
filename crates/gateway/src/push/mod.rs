@@ -18,7 +18,9 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use mailbowox_core::{AddrFilter, CoreError, Credentials, MailSession, ServerConfig, is_public};
+use mailbowox_core::{
+    AddrFilter, AuthMethod, CoreError, Credentials, MailSession, ServerConfig, is_public,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::AnyPool;
@@ -109,6 +111,7 @@ impl Registration {
         Credentials {
             username: self.username.clone(),
             password: self.password.clone(),
+            method: AuthMethod::Password,
         }
     }
 }

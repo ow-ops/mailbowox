@@ -5,8 +5,9 @@ import { t } from '@/i18n';
 import { prefsSchema, type Prefs } from '@/prefs/store';
 import { themeStateSchema, type ThemeState } from '@/theme/store';
 
-// Bumped when a change to the document would be misread by an older app, which then refuses it.
-const VERSION = 1;
+// Bumped when a change to the document would be misread by an older app, which then refuses it. 2: an
+// account's `oauth` makes its password a refresh token.
+const VERSION = 2;
 
 // Loose objects keep fields this app doesn't know, so syncing never strips what a newer device added.
 const server = v.looseObject({ host: v.string(), port: v.number(), security: v.picklist(['tls', 'startTls', 'plain']) });
@@ -18,6 +19,7 @@ export const accountSchema = v.looseObject({
   imap: server,
   smtp: server,
   credentials: v.looseObject({ username: v.string(), password: v.string() }),
+  oauth: v.optional(v.picklist(['microsoft'])),
   caldavUrl: v.optional(v.string()),
   carddavUrl: v.optional(v.string()),
   identities: v.optional(v.array(address)),

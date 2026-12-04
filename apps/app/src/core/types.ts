@@ -15,6 +15,9 @@ import type {
   MessageRef,
   SearchQuery,
   AccountConfig as NativeAccountConfig,
+  AuthMethod as NativeAuthMethod,
+  Credentials as NativeCredentials,
+  OAuthProvider as NativeOAuthProvider,
   DiscoveredSettings as NativeDiscoveredSettings,
   Mailbox as NativeMailbox,
   Category as NativeCategory,
@@ -52,10 +55,17 @@ export type Security = EnumName<typeof NativeSecurity>;
 export type MailboxRole = EnumName<typeof NativeMailboxRole>;
 export type Category = EnumName<typeof NativeCategory>;
 export type TlsFailure = EnumName<typeof NativeTlsFailure>;
+export type AuthMethod = EnumName<typeof NativeAuthMethod>;
+export type OAuthProvider = EnumName<typeof NativeOAuthProvider>;
 export type DiscoverySource = 'autoconfig' | 'ispdb' | 'provider' | 'srv' | 'mx' | 'probe';
 
 export type ServerConfig = Omit<NativeServerConfig, 'security'> & { security: Security };
-export type AccountConfig = Omit<NativeAccountConfig, 'imap' | 'smtp'> & { imap: ServerConfig; smtp: ServerConfig };
+type Credentials = Omit<NativeCredentials, 'method'> & { method: AuthMethod };
+export type AccountConfig = Omit<NativeAccountConfig, 'imap' | 'smtp' | 'credentials'> & {
+  imap: ServerConfig;
+  smtp: ServerConfig;
+  credentials: Credentials;
+};
 export type Mailbox = Omit<NativeMailbox, 'role'> & { role?: MailboxRole };
 export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category'> & { date: number; category: Category };
 export type ListFilter = Omit<NativeListFilter, 'category' | 'since'> & { category?: Category; since?: number };
@@ -153,6 +163,7 @@ export interface Core {
   buildMessage(draft: Draft): Promise<ArrayBuffer>;
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
+  oauthProvider(imapHost: string): OAuthProvider | undefined;
   passwordKey(password: string, salt: Uint8Array): Promise<Uint8Array>;
   discoverContacts(config: AccountConfig): Promise<string | undefined>;
   createContact(config: AccountConfig, addressBook: string, draft: ContactDraft): Promise<Contact>;

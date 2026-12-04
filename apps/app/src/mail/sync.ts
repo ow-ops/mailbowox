@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { createStore, useStore } from 'zustand';
 
+import { forgetToken } from '@/accounts/oauth';
 import { accountConfig, accountExists, getAccount } from '@/accounts/store';
 import { core, type MailSession } from '@/core';
+import { coreErrorKind } from '@/core/errors';
 import { useAppActive } from '@/hooks/use-app-active';
 import { isOnline, useOnline } from '@/utils/network';
 
@@ -105,6 +107,7 @@ function watchMailbox(box: MailboxRef) {
         if (stopped) return;
         // Going offline is not a sync failure: the effect below starts a new watcher once the device is back.
         if (!isOnline()) return;
+        if (coreErrorKind(error) === 'auth') forgetToken(box.account);
         setSyncError(box.account, error);
         await backOff(box.account, backoff);
         backoff = Math.min(backoff * 2, MAX_BACKOFF);

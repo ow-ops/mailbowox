@@ -52,14 +52,14 @@ struct AddressBookProps {
 }
 
 pub(crate) async fn discover(config: &AccountConfig) -> Result<Option<String>, CoreError> {
-    Dav::new(config).discover(config).await
+    Dav::new(config)?.discover(config).await
 }
 
 pub(crate) async fn list(
     config: &AccountConfig,
     home: &str,
 ) -> Result<Vec<AddressBook>, CoreError> {
-    let dav = Dav::new(config);
+    let dav = Dav::new(config)?;
     let home = dav.url(home)?;
     let propfind = WebdavPropfind::<WebdavMultistatusOf<AddressBookProps>>::new(
         &home,
@@ -106,7 +106,7 @@ pub(crate) async fn sync(
     since: Option<ContactSyncState>,
     known: &[ContactTag],
 ) -> Result<ContactSyncResult, CoreError> {
-    let dav = Dav::new(config);
+    let dav = Dav::new(config)?;
     let address_book = dav.url(address_book)?;
     let since = since.unwrap_or_default();
     let known: HashMap<&str, &str> = known
@@ -166,7 +166,7 @@ pub(crate) async fn create(
     address_book: &str,
     draft: &ContactDraft,
 ) -> Result<Contact, CoreError> {
-    let dav = Dav::new(config);
+    let dav = Dav::new(config)?;
     let address_book = dav.url(address_book)?;
     let uid = Uuid::new_v4().to_string();
     let vcard = vcard::new_contact(&uid, draft);
@@ -190,7 +190,7 @@ pub(crate) async fn update(
     contact: &Contact,
     draft: &ContactDraft,
 ) -> Result<Contact, CoreError> {
-    let dav = Dav::new(config);
+    let dav = Dav::new(config)?;
     let vcard = vcard::update_contact(&contact.vcard, draft)?;
     let (href, address_book, id) = dav.locate(&contact.href)?;
     let update = CarddavCardUpdate::new(
@@ -211,7 +211,7 @@ pub(crate) async fn delete(
     href: &str,
     etag: Option<&str>,
 ) -> Result<(), CoreError> {
-    let dav = Dav::new(config);
+    let dav = Dav::new(config)?;
     let (href, address_book, id) = dav.locate(href)?;
     let delete =
         CarddavCardDelete::new(&href, &dav.auth, USER_AGENT, address_book.path(), &id, etag);

@@ -33,7 +33,7 @@ use crate::{
     error::CoreError,
     tls::{ANSWER_TIMEOUT, SecureStream},
     transport,
-    types::{AccountConfig, Security},
+    types::{AccountConfig, AuthMethod, Security},
 };
 
 pub(crate) const USER_AGENT: &str = "mailbowox";
@@ -103,9 +103,14 @@ pub(crate) struct Dav {
 }
 
 impl Dav {
-    pub(crate) fn new(config: &AccountConfig) -> Self {
+    /// An access token is scoped to its provider's API: sent as a Basic
+    /// password to a discovered host, it would hand that host the token.
+    pub(crate) fn new(config: &AccountConfig) -> Result<Self, CoreError> {
         let credentials = &config.credentials;
-        Self {
+        if credentials.method == AuthMethod::Xoauth2 {
+            return Err(CoreError::invalid("contacts need a password sign-in"));
+        }
+        Ok(Self {
             auth: WebdavAuth::Basic(HttpAuthBasic::new(
                 credentials.username.clone(),
                 credentials.password.clone(),
@@ -115,7 +120,7 @@ impl Dav {
                     .carddav_url
                     .as_deref()
                     .is_some_and(|url| url.starts_with("http://")),
-        }
+        })
     }
 
     pub(crate) fn url(&self, url: &str) -> Result<Url, CoreError> {
@@ -526,8 +531,31 @@ impl From<WebdavSyncCollectionError> for CoreError {
 
 #[cfg(test)]
 mod tests {
-    use super::same_origin_url;
+    use super::{Dav, same_origin_url};
+    use crate::types::{AccountConfig, AuthMethod, Credentials, Security, ServerConfig};
     use url::Url;
+
+    #[test]
+    fn an_access_token_is_never_sent_to_a_contacts_server() {
+        let server = ServerConfig {
+            host: "imap.example.test".to_owned(),
+            port: 993,
+            security: Security::Tls,
+        };
+        let config = AccountConfig {
+            email: "me@example.test".to_owned(),
+            display_name: String::new(),
+            imap: server.clone(),
+            smtp: server,
+            credentials: Credentials {
+                username: "me@example.test".to_owned(),
+                password: "token".to_owned(),
+                method: AuthMethod::Xoauth2,
+            },
+            carddav_url: None,
+        };
+        assert!(Dav::new(&config).is_err());
+    }
 
     #[test]
     fn resource_urls_stay_on_the_authenticated_origin() {

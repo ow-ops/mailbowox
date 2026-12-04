@@ -13,7 +13,8 @@
     "relay": "Le relais web n’a pas pu ouvrir de connexion vers le serveur. Vérifiez le nom et le port du serveur, ainsi que le relais dans les Réglages.",
     "unreachable": "Impossible de joindre le serveur. Vérifiez votre connexion, ainsi que le nom et le port du serveur.",
     "server": "Le serveur a renvoyé une erreur. Réessayez dans un instant.",
-    "device": "Impossible de lire ou d’enregistrer les données sur cet appareil."
+    "device": "Impossible de lire ou d’enregistrer les données sur cet appareil.",
+    "signIn": "Ce compte vous demande de vous reconnecter, depuis ses réglages."
   },
   "offline": {
     "title": "Vous êtes hors ligne",

@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use backon::{BackoffBuilder, ExponentialBackoff, ExponentialBuilder};
-use mailbowox_core::{Credentials, MailSession, MessageSummary, ServerConfig};
+use mailbowox_core::{AuthMethod, Credentials, MailSession, MessageSummary, ServerConfig};
 use serde::Deserialize;
 use tauri::async_runtime::{JoinHandle, spawn};
 
@@ -33,7 +33,15 @@ pub(crate) struct Server {
     pub security: Security,
 }
 
-/// What the app hands over for an account. The password stays in this process's memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Method {
+    Password,
+    Xoauth2,
+}
+
+/// What the app hands over for an account. The password stays in this process's memory. An
+/// access token expires within the hour: the app hands the list over again with a fresh one.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Watched {
@@ -41,6 +49,7 @@ pub(crate) struct Watched {
     pub imap: Server,
     pub username: String,
     pub password: String,
+    pub method: Method,
 }
 
 impl Watched {
@@ -60,6 +69,10 @@ impl Watched {
         Credentials {
             username: self.username.clone(),
             password: self.password.clone(),
+            method: match self.method {
+                Method::Password => AuthMethod::Password,
+                Method::Xoauth2 => AuthMethod::Xoauth2,
+            },
         }
     }
 }
@@ -209,6 +222,7 @@ mod tests {
         let credentials = Credentials {
             username: format!("{user}@mailbowox.test"),
             password: "mailbowox-dev".into(),
+            method: AuthMethod::Password,
         };
         (server, credentials)
     }
@@ -227,6 +241,7 @@ mod tests {
             },
             username: "alice@mailbowox.test".into(),
             password: "mailbowox-dev".into(),
+            method: Method::Password,
         };
         let (sender, mut shown) = tokio::sync::mpsc::unbounded_channel();
         let watching = tokio::spawn(watch(alice, move |message: &MessageSummary| {
@@ -335,12 +350,15 @@ mod tests {
             "imap": { "host": "imap.example.org", "port": 993, "security": "startTls" },
             "username": "alice",
             "password": "pw",
+            "method": "xoauth2",
         }))
         .unwrap();
         assert_eq!(
             account.server().security,
             mailbowox_core::Security::StartTls
         );
-        assert_eq!(account.credentials().password, "pw");
+        let credentials = account.credentials();
+        assert_eq!(credentials.password, "pw");
+        assert_eq!(credentials.method, AuthMethod::Xoauth2);
     }
 }

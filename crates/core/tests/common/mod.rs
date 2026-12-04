@@ -12,7 +12,7 @@ use std::{
 };
 
 use mailbowox_core::{
-    AccountConfig, Address, Credentials, Draft, MailSession, MessageSummary, Security,
+    AccountConfig, Address, AuthMethod, Credentials, Draft, MailSession, MessageSummary, Security,
     ServerConfig, send_message,
 };
 
@@ -60,6 +60,7 @@ pub(crate) fn account(user: &str) -> AccountConfig {
         credentials: Credentials {
             username: email.clone(),
             password: PASSWORD.into(),
+            method: AuthMethod::Password,
         },
         carddav_url: Some(format!("http://{host}:18080")),
         email,

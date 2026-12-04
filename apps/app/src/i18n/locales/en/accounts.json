@@ -96,5 +96,21 @@
   "errors": {
     "removed": "This account was removed.",
     "missingPassword": "The password for {{email}} is missing on this device. Remove the account and add it again."
+  },
+  "oauth": {
+    "signIn": {
+      "microsoft": "Sign in with Microsoft"
+    },
+    "signInAgain": "Sign in again",
+    "signInAgainHint": "Opens Microsoft's sign-in page. Needed after the sign-in expires, or after you change the account's password.",
+    "signInFor": "Sign in to {{email}}",
+    "signedIn": "Signed in to {{email}}",
+    "done": "You're signed in. Close this tab and go back to mailbowox.",
+    "notInBrowser": "Outlook and Microsoft 365 accounts sign in from the mailbowox app on your phone or computer, not in a browser.",
+    "unavailable": "This version of mailbowox can't sign in to Outlook or Microsoft 365.",
+    "errors": {
+      "failed": "The sign-in didn't finish. Try again.",
+      "expired": "The sign-in for this account expired or was revoked. Sign in again from its settings."
+    }
   }
 }

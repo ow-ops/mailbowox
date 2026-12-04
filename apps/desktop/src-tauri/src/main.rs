@@ -1,5 +1,6 @@
 mod batch;
 mod inbox;
+mod oauth;
 
 use std::future::pending;
 use std::time::Duration;
@@ -148,7 +149,12 @@ fn main() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![db_batch, watch_inboxes])
+        .invoke_handler(tauri::generate_handler![
+            db_batch,
+            watch_inboxes,
+            oauth::oauth_authorize,
+            oauth::oauth_token
+        ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();

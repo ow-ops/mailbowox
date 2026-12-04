@@ -1,9 +1,10 @@
 import { createStore, useStore } from 'zustand';
 
-import type { AccountConfig, Address, ServerConfig } from '@/core';
+import type { AccountConfig, Address, OAuthProvider, ServerConfig } from '@/core';
 import { t } from '@/i18n';
 import { readItem, writeItem } from '@/utils/kv';
 
+import { accessToken, forgetToken, rememberToken, type Tokens } from './oauth';
 import { getPassword, removePassword, setPassword } from './secrets';
 
 export type Account = {
@@ -11,6 +12,8 @@ export type Account = {
   email: string;
   displayName: string;
   username: string;
+  // Signs in through this provider: the secret store holds its refresh token instead of a password.
+  oauth?: OAuthProvider;
   imap: ServerConfig;
   smtp: ServerConfig;
   // Kept when syncing with devices that still have a calendar.
@@ -24,8 +27,15 @@ export type Account = {
   updatedAt?: number;
 };
 
-// What the vault carries for an account: the config the core takes, plus its identities and signature.
-export type SyncedAccount = AccountConfig & { caldavUrl?: string; identities?: Address[]; signature?: string };
+// What the vault carries for an account: the config the core takes, with the password or refresh token as
+// `credentials.password`, plus its identities and signature.
+export type SyncedAccount = Omit<AccountConfig, 'credentials'> & {
+  credentials: { username: string; password: string };
+  oauth?: OAuthProvider;
+  caldavUrl?: string;
+  identities?: Address[];
+  signature?: string;
+};
 
 const KEY = 'accounts';
 
@@ -75,6 +85,7 @@ const fromConfig = (
   email: config.email,
   displayName: config.displayName,
   username: config.credentials.username,
+  oauth: config.oauth,
   imap: config.imap,
   smtp: config.smtp,
   caldavUrl: config.caldavUrl,
@@ -85,7 +96,7 @@ const fromConfig = (
   updatedAt,
 });
 
-export async function addAccount(config: AccountConfig, homes?: { carddav?: string }) {
+export async function addAccount(config: SyncedAccount, homes?: { carddav?: string }) {
   const account = fromConfig(newId(), config, Date.now(), homes);
   await setPassword(account.id, config.credentials.password);
   accountsStore.setState({ accounts: [...getAccounts(), account] });
@@ -129,26 +140,51 @@ export function setSignature(id: string, signature: string) {
   });
 }
 
+// The account itself is unchanged, so other devices keep their own token.
+export async function replaceRefreshToken(id: string, tokens: Tokens) {
+  await setPassword(id, tokens.refreshToken);
+  rememberToken(id, tokens);
+}
+
 export const subscribeAccounts = (listener: () => void) => accountsStore.subscribe(listener);
 
 export async function removeAccount(id: string) {
+  forgetToken(id);
   await removePassword(id);
   accountsStore.setState({ accounts: getAccounts().filter((a) => a.id !== id) });
 }
 
+async function secretOf(account: Account) {
+  const secret = await getPassword(account.id);
+  if (secret === null) throw new Error(t('accounts.errors.missingPassword', { email: account.email }));
+  return secret;
+}
+
 export async function accountConfig(account: Account): Promise<AccountConfig> {
-  const password = await getPassword(account.id);
-  if (password === null) throw new Error(t('accounts.errors.missingPassword', { email: account.email }));
+  const credentials = account.oauth
+    ? { username: account.username, password: await accessToken(account.id, account.oauth), method: 'xoauth2' as const }
+    : { username: account.username, password: await secretOf(account), method: 'password' as const };
   return {
     email: account.email,
     displayName: account.displayName,
     imap: account.imap,
     smtp: account.smtp,
-    credentials: { username: account.username, password },
+    credentials,
     carddavUrl: account.carddavUrl,
   };
 }
 
 export async function syncedAccount(account: Account): Promise<SyncedAccount> {
-  return { ...(await accountConfig(account)), caldavUrl: account.caldavUrl, identities: account.identities, signature: account.signature };
+  return {
+    email: account.email,
+    displayName: account.displayName,
+    imap: account.imap,
+    smtp: account.smtp,
+    credentials: { username: account.username, password: await secretOf(account) },
+    oauth: account.oauth,
+    carddavUrl: account.carddavUrl,
+    caldavUrl: account.caldavUrl,
+    identities: account.identities,
+    signature: account.signature,
+  };
 }

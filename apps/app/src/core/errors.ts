@@ -35,7 +35,8 @@ type ErrorKind =
   | 'relay'
   | 'unreachable'
   | 'server'
-  | 'device';
+  | 'device'
+  | 'signIn';
 
 const TLS_KINDS: Record<TlsFailure, ErrorKind> = {
   notTls: 'plainPort',
@@ -49,6 +50,9 @@ export function errorKind(error: unknown): ErrorKind {
   switch (tagOf(error)) {
     case 'Auth':
       return 'auth';
+    // Raised by the app, not the core, when an OAuth account's refresh token no longer works.
+    case 'SignIn':
+      return 'signIn';
     case 'Tls':
       return TLS_KINDS[reasonOf(error) ?? 'other'];
     case 'Network':

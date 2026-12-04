@@ -12,6 +12,7 @@ use io_smtp::{
     sasl::{
         auth_login::{LOGIN, SmtpAuthLogin, SmtpAuthLoginOptions},
         auth_plain::{PLAIN, SmtpAuthPlain, SmtpAuthPlainOptions},
+        auth_xoauth2::{SmtpAuthXoauth2, SmtpAuthXoauth2Options},
     },
     session::{
         SmtpSessionOpen, SmtpSessionOpenError, SmtpSessionOpenOptions, SmtpSessionOpenYield,
@@ -24,7 +25,7 @@ use crate::{
     error::{CoreError, TlsFailure},
     tls::{ANSWER_TIMEOUT, GREETING_TIMEOUT, SecureStream},
     transport,
-    types::{Credentials, Security, ServerConfig},
+    types::{AuthMethod, Credentials, Security, ServerConfig},
 };
 
 pub(crate) struct SmtpConn {
@@ -103,13 +104,22 @@ impl SmtpConn {
         Ok((conn, opened.capabilities))
     }
 
-    /// AUTH PLAIN, or AUTH LOGIN for servers that only offer that.
+    /// AUTH XOAUTH2 for a token; for a password AUTH PLAIN, or AUTH LOGIN for servers that only offer that.
     async fn authenticate(
         &mut self,
         capabilities: &[Cow<'_, str>],
         credentials: &Credentials,
     ) -> Result<(), CoreError> {
         let password = SecretString::from(credentials.password.clone());
+        if credentials.method == AuthMethod::Xoauth2 {
+            let auth = SmtpAuthXoauth2::new(
+                &credentials.username,
+                &password,
+                ehlo_domain(),
+                SmtpAuthXoauth2Options::default(),
+            );
+            return self.run(auth).await?.map_err(CoreError::auth);
+        }
         let login_only = capabilities
             .iter()
             .find_map(|line| {
@@ -281,10 +291,11 @@ mod tests {
         }
     }
 
-    async fn send_through(server: &ServerConfig) -> Result<(), CoreError> {
+    async fn send_through(server: &ServerConfig, method: AuthMethod) -> Result<(), CoreError> {
         let credentials = Credentials {
             username: "me".to_owned(),
             password: "secret".to_owned(),
+            method,
         };
         let mut conn = SmtpConn::open(server, &credentials).await?;
         conn.send(
@@ -297,7 +308,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_lost_after_the_final_dot_leaves_the_message_unconfirmed() {
-        let result = send_through(&server_hanging_up_at(".").await).await;
+        let result = send_through(&server_hanging_up_at(".").await, AuthMethod::Password).await;
         assert!(
             matches!(result, Err(CoreError::Unconfirmed { .. })),
             "{result:?}"
@@ -306,7 +317,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_lost_before_the_message_went_out_is_a_network_failure() {
-        let result = send_through(&server_hanging_up_at("RCPT").await).await;
+        let result = send_through(&server_hanging_up_at("RCPT").await, AuthMethod::Password).await;
         assert!(
             matches!(result, Err(CoreError::Network { .. })),
             "{result:?}"
@@ -315,7 +326,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_message_the_server_answers_is_sent() {
-        let result = send_through(&server_hanging_up_at("QUIT").await).await;
+        let result = send_through(&server_hanging_up_at("QUIT").await, AuthMethod::Password).await;
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn an_access_token_signs_in_with_xoauth2_not_plain() {
+        let server = server_hanging_up_at("AUTH PLAIN").await;
+        let result = send_through(&server, AuthMethod::Xoauth2).await;
         assert!(result.is_ok(), "{result:?}");
     }
 }
