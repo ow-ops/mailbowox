@@ -198,7 +198,7 @@ jobs:
       - name: Setup Rust
         uses: https://git.ow-ops.eu/ow-ops/kit/.forgejo/actions/rust@main
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: aarch64-linux-android,x86_64-linux-android
           cache-key: android
 
@@ -239,7 +239,7 @@ jobs:
           key: ${{ steps.ubrn-cache.outputs.cache-primary-key }}
 
       - name: Setup ccache
-        uses: https://github.com/hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
+        uses: https://github.com/hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: android-${{ matrix.artifact }}
           max-size: 2G
@@ -364,7 +364,7 @@ jobs:
 
       - name: Setup Ruby
         if: ${{ matrix.artifact == 'aab' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
-        uses: https://github.com/ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        uses: https://github.com/ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: '4.0'
           bundler-cache: true

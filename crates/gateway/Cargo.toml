@@ -18,7 +18,7 @@ hex = "0.4.3"
 hkdf = "0.13.0"
 hmac = "0.13.0"
 mailbowox-core = { path = "../core" }
-metrics = "0.24.6"
+metrics = "0.25.0"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdh"] }
 push-delivery = { git = "https://git.ow-ops.eu/ow-ops/kit", rev = "917af9dfe4c53ccb6713b42f43adcf2a16fada44" }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "http2"] }
