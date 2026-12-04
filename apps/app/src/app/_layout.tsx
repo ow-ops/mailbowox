@@ -131,6 +131,8 @@ function RootStack() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="add-account" options={{ headerShown: signedIn, title: t('accounts.add.title') }} />
       <Stack.Screen name="join-device" options={{ title: t('settings.devices.join.title') }} />
+      <Stack.Screen name="licenses" />
+      <Stack.Screen name="license" />
       <Stack.Protected guard={signedIn} redirectTo="/add-account">
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="message" options={{ title: '' }} />

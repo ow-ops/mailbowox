@@ -112,6 +112,7 @@ export default function SettingsTab() {
 
       <Section title={t('settings.about.title')} footer={t('settings.about.privacy')}>
         <Row title={t('settings.about.version')} value={Constants.expoConfig?.version} />
+        <Row title={t('settings.about.licenses')} chevron onPress={() => router.push('/licenses')} />
       </Section>
     </SettingsScreen>
   );

@@ -88,7 +88,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "jest"
+    "test": "jest",
+    "licenses:update": "node scripts/licenses.mjs"
   },
   "private": true,
   "expo": {

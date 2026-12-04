@@ -251,6 +251,8 @@
   "about": {
     "title": "About",
     "version": "Version",
+    "licenses": "Open-source licences",
+    "licensesHint": "mailbowox is built on these open-source projects.",
     "privacy": "mailbowox talks to your mail servers directly. No server of ours reads your mail, and the app collects no analytics."
   },
   "appearance": {
