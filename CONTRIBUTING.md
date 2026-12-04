@@ -115,7 +115,7 @@ Set in the repo's Forgejo settings. A job missing its secrets is skipped, except
 | `APP_STORE_API_ISSUER_ID` | secret | Issuer ID. |
 | `APP_REVIEW_DEMO_USER`, `APP_REVIEW_DEMO_PASSWORD` | secret | Test mail account for App Store review. |
 | `TESTFLIGHT_GROUPS` | variable | Comma-separated TestFlight groups that get each build. Without it, internal testers only. |
-| `MICROSOFT_CLIENT_ID` | variable | Application (client) ID of the Microsoft Entra app, baked in as `EXPO_PUBLIC_MICROSOFT_CLIENT_ID`. Without it the app can't add Outlook and Microsoft 365 accounts. The desktop build reads it from the GitHub mirror's variables. |
+| `GOOGLE_DESKTOP_CLIENT_SECRET` | secret | Secret of the Google desktop OAuth client, baked into the desktop app as `EXPO_PUBLIC_GOOGLE_DESKTOP_CLIENT_SECRET`. Without it the desktop app can't add Gmail accounts. Set on the GitHub mirror, which builds the desktop app. |
 | `SENTRY_DSN` | variable | Sentry DSN, baked in as `EXPO_PUBLIC_SENTRY_DSN`. Without it the app has no crash reporting option. |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | secret | Sentry org and project slugs, and an auth token with `project:write`, to upload source maps and debug symbols. If any is missing the upload is off (`SENTRY_DISABLE_AUTO_UPLOAD`); the build passes but reports are unsymbolicated. |
 

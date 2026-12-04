@@ -8,7 +8,7 @@
     "password": "Password",
     "continue": "Continue",
     "signIn": "Sign in",
-    "footer": "Any provider with IMAP and SMTP works. Gmail and Outlook are not supported yet.",
+    "footer": "Any provider with IMAP and SMTP works, Gmail and Outlook included.",
     "otherDevice": "Already use mailbowox on another device? Bring your accounts over without typing a password.",
     "join": "Join from another device",
     "lookingUp": "Looking up the server settings for {{domain}}. This can take a few seconds.",
@@ -99,15 +99,20 @@
   },
   "oauth": {
     "signIn": {
-      "microsoft": "Sign in with Microsoft"
+      "microsoft": "Sign in with Microsoft",
+      "google": "Sign in with Google"
+    },
+    "provider": {
+      "microsoft": "Microsoft",
+      "google": "Google"
     },
     "signInAgain": "Sign in again",
-    "signInAgainHint": "Opens Microsoft's sign-in page. Needed after the sign-in expires, or after you change the account's password.",
+    "signInAgainHint": "Opens {{provider}}'s sign-in page. Needed after the sign-in expires, or after you change the account's password.",
     "signInFor": "Sign in to {{email}}",
     "signedIn": "Signed in to {{email}}",
     "done": "You're signed in. Close this tab and go back to mailbowox.",
-    "notInBrowser": "Outlook and Microsoft 365 accounts sign in from the mailbowox app on your phone or computer, not in a browser.",
-    "unavailable": "This version of mailbowox can't sign in to Outlook or Microsoft 365.",
+    "notInBrowser": "{{provider}} accounts sign in from the mailbowox app on your phone or computer, not in a browser.",
+    "unavailable": "This version of mailbowox can't sign in to {{provider}} accounts.",
     "errors": {
       "failed": "The sign-in didn't finish. Try again.",
       "expired": "The sign-in for this account expired or was revoked. Sign in again from its settings."

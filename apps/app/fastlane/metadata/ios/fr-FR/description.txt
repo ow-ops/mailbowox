@@ -15,4 +15,4 @@ Comptes et synchronisation
 - La synchronisation, facultative, garde vos comptes sur tous vos appareils. Ils sont chiffrés sur votre appareil avant d’atteindre le serveur de synchronisation, qui ne peut pas les lire. Liez un nouvel appareil en scannant un code.
 - Si vous activez les notifications de nouveaux messages, la passerelle conserve votre mot de passe IMAP et peut accéder à votre boîte de réception. La notification indique seulement qu’un message est arrivé.
 
-mailbowox n’a ni publicité, ni statistiques, ni pistage. L’application est en anglais et en français. Les comptes Gmail et Outlook ne sont pas encore pris en charge.
+mailbowox n’a ni publicité, ni statistiques, ni pistage. L’application est en anglais et en français. Les comptes Gmail et Outlook se connectent sur la page de leur fournisseur.

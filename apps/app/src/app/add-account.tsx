@@ -3,11 +3,11 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { canSignIn, rememberToken, signIn as signInWith } from '@/accounts/oauth';
+import { canSignIn, rememberToken, signIn as signInWith, whyNoSignIn } from '@/accounts/oauth';
 import { addAccount, hasAccount, useAccounts, type SyncedAccount } from '@/accounts/store';
 import { pinAccountColor } from '@/accounts/use-account-color';
 import { Button } from '@/components/button';
@@ -24,7 +24,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
 import { explainError } from '@/core/errors';
 import { handlesError } from '@/utils/query-client';
-import { invoke } from '@/utils/desktop';
 import { asksForRelay, savedRelayRefusesCode } from '@/utils/relay';
 import { usePref } from '@/prefs/store';
 
@@ -218,7 +217,7 @@ function AccountForm({ firstRun, onChangeRelay }: { firstRun: boolean; onChangeR
     if (!email.trim()) return t('accounts.add.needs.email');
     if (!isEmail(email.trim())) return t('accounts.add.needs.fullEmail');
     if (oauth && !canSignIn(oauth)) {
-      return Platform.OS === 'web' && !invoke ? t('accounts.oauth.notInBrowser') : t('accounts.oauth.unavailable');
+      return whyNoSignIn(oauth);
     }
     // Asked for once the servers are known: an OAuth sign-in takes none.
     if (servers && !oauth && !password) return t('accounts.add.needs.password');

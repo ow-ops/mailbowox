@@ -57,11 +57,13 @@ const PROVIDERS: &[Provider] = &[
     },
 ];
 
-/// Incoming servers that refuse passwords: Microsoft turned them off for IMAP and SMTP on
-/// Outlook.com and Microsoft 365.
+/// Incoming servers that sign in on their provider's page: Microsoft turned passwords off for
+/// IMAP and SMTP on Outlook.com and Microsoft 365, and Gmail only takes app passwords.
 const OAUTH_HOSTS: &[(&str, OAuthProvider)] = &[
     ("outlook.office365.com", OAuthProvider::Microsoft),
     ("imap-mail.outlook.com", OAuthProvider::Microsoft),
+    ("imap.gmail.com", OAuthProvider::Google),
+    ("imap.googlemail.com", OAuthProvider::Google),
 ];
 
 pub(crate) fn oauth(imap_host: &str) -> Option<OAuthProvider> {
@@ -109,11 +111,12 @@ mod tests {
     }
 
     #[test]
-    fn microsoft_hosted_mail_signs_in_with_oauth() {
+    fn microsoft_and_google_hosted_mail_signs_in_with_oauth() {
         assert_eq!(
             oauth("Outlook.Office365.com"),
             Some(OAuthProvider::Microsoft)
         );
+        assert_eq!(oauth("imap.gmail.com"), Some(OAuthProvider::Google));
         assert_eq!(oauth("imap.fastmail.com"), None);
     }
 

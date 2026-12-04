@@ -79,7 +79,7 @@ function AccountSettings({ account }: { account: Account }) {
         {oauth && canSignIn(oauth) && (
           <Row
             title={t('accounts.oauth.signInAgain')}
-            detail={t('accounts.oauth.signInAgainHint')}
+            detail={t('accounts.oauth.signInAgainHint', { provider: t(`accounts.oauth.provider.${oauth}`) })}
             loading={signInAgain.isPending}
             onPress={() => signInAgain.mutate()}
           />

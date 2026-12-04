@@ -19,7 +19,7 @@ export const accountSchema = v.looseObject({
   imap: server,
   smtp: server,
   credentials: v.looseObject({ username: v.string(), password: v.string() }),
-  oauth: v.optional(v.picklist(['microsoft'])),
+  oauth: v.optional(v.picklist(['microsoft', 'google'])),
   caldavUrl: v.optional(v.string()),
   carddavUrl: v.optional(v.string()),
   identities: v.optional(v.array(address)),

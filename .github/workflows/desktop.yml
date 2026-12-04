@@ -42,7 +42,7 @@ jobs:
     env:
       EXPO_NO_TELEMETRY: 1
       EXPO_PUBLIC_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-      EXPO_PUBLIC_MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
       MAILBOWOX_CHANNEL: ${{ startsWith(inputs.tag, 'nightly-') && 'nightly' || 'stable' }}
     steps:
       # The push mirror from Forgejo can trail the dispatch.

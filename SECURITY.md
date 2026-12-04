@@ -10,7 +10,7 @@ We aim to acknowledge within a week and say what we'll do within a month.
 
 ### Without a gateway
 
-The app and the Rust core connect straight to your IMAP, SMTP and CardDAV servers over TLS (rustls, Mozilla root store). Passwords sit in the device's secure storage. Outlook and Microsoft 365 accounts sign in on Microsoft's page instead (OAuth 2.0 with PKCE): the device keeps the refresh token where a password would be, and sends the server short-lived access tokens. Message HTML is sanitised, remote images are blocked unless you allow them, and the message web view has JavaScript off and a content security policy.
+The app and the Rust core connect straight to your IMAP, SMTP and CardDAV servers over TLS (rustls, Mozilla root store). Passwords sit in the device's secure storage. Gmail, Outlook and Microsoft 365 accounts sign in on Google's or Microsoft's page instead (OAuth 2.0 with PKCE): the device keeps the refresh token where a password would be, and sends the server short-lived access tokens. Message HTML is sanitised, remote images are blocked unless you allow them, and the message web view has JavaScript off and a content security policy.
 
 No project server is involved. Your provider sees your mail, as always. Adding an account looks up its servers: the address's domain goes to Cloudflare (DNS over HTTPS) and to Thunderbird's provider database, and the full address to the domain's own autoconfig server when it has one. No password is sent until you sign in.
 
@@ -32,7 +32,6 @@ The gateway is optional and self-hostable. Three jobs:
 - A compromised device, or a malicious app or keyboard on it.
 - Your mail provider.
 - Metadata TLS doesn't hide, like which servers your device talks to.
-- Gmail accounts, which the app doesn't support.
 
 ## Supported versions
 

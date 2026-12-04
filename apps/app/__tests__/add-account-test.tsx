@@ -25,7 +25,12 @@ jest.mock('@/core', () => ({
     oauthProvider: (host: string) => (host === 'outlook.office365.com' ? 'microsoft' : undefined),
   },
 }));
-jest.mock('@/accounts/oauth', () => ({ canSignIn: jest.fn(), signIn: jest.fn(), rememberToken: jest.fn() }));
+jest.mock('@/accounts/oauth', () => ({
+  canSignIn: jest.fn(),
+  signIn: jest.fn(),
+  rememberToken: jest.fn(),
+  whyNoSignIn: (provider: string) => `${provider} accounts sign in from the app`,
+}));
 jest.mock('@/accounts/store', () => ({
   addAccount: jest.fn(async () => ({ id: 'new' })),
   hasAccount: jest.fn(() => false),
@@ -184,14 +189,12 @@ describe('add account', () => {
       expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeOnTheScreen();
     });
 
-    it('says to use the app when a browser cannot sign in', async () => {
-      const platform = jest.replaceProperty(Platform, 'OS', 'web');
+    it('says why it cannot sign in here', async () => {
       (canSignIn as jest.Mock).mockReturnValue(false);
       await continueWith('me@outlook.com');
 
-      expect(await screen.findByText(/sign in from the mailbowox app on your phone or computer/)).toBeOnTheScreen();
+      expect(await screen.findByText('microsoft accounts sign in from the app')).toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeDisabled();
-      platform.restore();
     });
   });
 

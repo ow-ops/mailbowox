@@ -217,6 +217,7 @@ pub struct Draft {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum OAuthProvider {
     Microsoft,
+    Google,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

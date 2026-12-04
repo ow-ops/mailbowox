@@ -26,10 +26,14 @@ const fetchMock = jest.fn();
 const answer = (body: object) => ({ json: async () => body });
 const sentForm = (call = 0) => new URLSearchParams(fetchMock.mock.calls[call][1].body as string);
 
-function load({ clientId = 'client', os }: { clientId?: string | null; os?: 'web' } = {}) {
+const MICROSOFT = 'd67b8a3e-e775-4236-b425-9bac98b3b677';
+const GOOGLE_IOS = '103428046410-dc1iorch1tqtr7794t7m5jdbhq3mssk9.apps.googleusercontent.com';
+const GOOGLE_ANDROID = '103428046410-08jtbtsolj65fndcimcuj3n8aeprj8eh.apps.googleusercontent.com';
+
+function load({ secret = 'desktop-secret', os }: { secret?: string | null; os?: 'web' | 'android' } = {}) {
   jest.resetModules();
-  if (clientId) process.env.EXPO_PUBLIC_MICROSOFT_CLIENT_ID = clientId;
-  else delete process.env.EXPO_PUBLIC_MICROSOFT_CLIENT_ID;
+  if (secret) process.env.EXPO_PUBLIC_GOOGLE_DESKTOP_CLIENT_SECRET = secret;
+  else delete process.env.EXPO_PUBLIC_GOOGLE_DESKTOP_CLIENT_SECRET;
   if (os) jest.replaceProperty(jest.requireActual<typeof import('react-native')>('react-native').Platform, 'OS', os);
   const oauth = jest.requireActual<typeof import('@/accounts/oauth')>('@/accounts/oauth');
   // Expo's runtime installs its own fetch as modules load.
@@ -42,6 +46,17 @@ function providerAnswers(params: (state: string) => Record<string, string>) {
   mockOpen.mockImplementation(async (url: string, redirect: string) => {
     const state = new URL(url).searchParams.get('state') ?? '';
     return { type: 'success', url: `${redirect}?${new URLSearchParams(params(state))}` };
+  });
+}
+
+// The desktop shell: its loopback page gets the code, and its token request an answer.
+function shellAnswers() {
+  mockInvoke.mockImplementation(async (command: string, args: { url: string }) => {
+    if (command === 'oauth_authorize') {
+      const state = new URL(args.url).searchParams.get('state');
+      return { redirectUri: 'http://127.0.0.1:4321', callback: `http://127.0.0.1:4321/?code=c&state=${state}` };
+    }
+    return { access_token: 'access', refresh_token: 'refresh', expires_in: 3600 };
   });
 }
 
@@ -71,7 +86,8 @@ describe('OAuth sign-in', () => {
     const form = sentForm();
     expect(form.get('grant_type')).toBe('authorization_code');
     expect(form.get('code')).toBe('the-code');
-    expect(form.get('client_id')).toBe('client');
+    expect(form.get('client_id')).toBe(MICROSOFT);
+    expect(form.has('client_secret')).toBe(false);
     expect(base64url(sha256(utf8ToBytes(form.get('code_verifier') ?? '')))).toBe(asked.get('code_challenge'));
   });
 
@@ -95,13 +111,7 @@ describe('OAuth sign-in', () => {
   it('goes through the desktop shell, which picks the redirect and posts the token request', async () => {
     mockShell = true;
     const oauth = load({ os: 'web' });
-    mockInvoke.mockImplementation(async (command: string, args: { url: string }) => {
-      if (command === 'oauth_authorize') {
-        const state = new URL(args.url).searchParams.get('state');
-        return { redirectUri: 'http://127.0.0.1:4321', callback: `http://127.0.0.1:4321/?code=c&state=${state}` };
-      }
-      return { access_token: 'access', refresh_token: 'refresh', expires_in: 3600 };
-    });
+    shellAnswers();
 
     expect(oauth.canSignIn('microsoft')).toBe(true);
     await oauth.signIn('microsoft', 'me@outlook.com');
@@ -114,9 +124,54 @@ describe('OAuth sign-in', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('is offered with a client ID, and not in a browser', () => {
-    expect(load({ clientId: null }).canSignIn('microsoft')).toBe(false);
+  it('asks Google for offline access on the consent page, and comes back to the reversed client ID', async () => {
+    const oauth = load();
+    providerAnswers((state) => ({ code: 'the-code', state }));
+    fetchMock.mockResolvedValue(answer({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 }));
+
+    await oauth.signIn('google', 'me@gmail.com');
+
+    const asked = new URL(mockOpen.mock.calls[0][0]).searchParams;
+    expect(asked.get('client_id')).toBe(GOOGLE_IOS);
+    expect(asked.get('scope')).toBe('https://mail.google.com/');
+    expect(asked.get('access_type')).toBe('offline');
+    expect(asked.get('prompt')).toBe('consent');
+    expect(mockOpen.mock.calls[0][1]).toBe('com.googleusercontent.apps.103428046410-dc1iorch1tqtr7794t7m5jdbhq3mssk9:/oauth');
+    expect(sentForm().has('client_secret')).toBe(false);
+  });
+
+  it("uses Google's Android client on Android", async () => {
+    const oauth = load({ os: 'android' });
+    providerAnswers((state) => ({ code: 'the-code', state }));
+    fetchMock.mockResolvedValue(answer({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 }));
+
+    await oauth.signIn('google', 'me@gmail.com');
+
+    expect(new URL(mockOpen.mock.calls[0][0]).searchParams.get('client_id')).toBe(GOOGLE_ANDROID);
+    expect(mockOpen.mock.calls[0][1]).toBe('com.googleusercontent.apps.103428046410-08jtbtsolj65fndcimcuj3n8aeprj8eh:/oauth');
+  });
+
+  it("sends the desktop client's secret to Google from the desktop shell", async () => {
+    mockShell = true;
+    const oauth = load({ os: 'web' });
+    shellAnswers();
+
+    await oauth.signIn('google', 'me@gmail.com');
+
+    expect(mockInvoke).toHaveBeenLastCalledWith('oauth_token', {
+      url: 'https://oauth2.googleapis.com/token',
+      form: expect.objectContaining({
+        client_id: '103428046410-rbf2r8hv906mug41j0ucmonu14aedm0s.apps.googleusercontent.com',
+        client_secret: 'desktop-secret',
+      }),
+    });
+  });
+
+  it('is offered outside a browser, and for Google on the desktop only with its secret', () => {
     expect(load({ os: 'web' }).canSignIn('microsoft')).toBe(false);
+    mockShell = true;
+    expect(load({ os: 'web' }).canSignIn('microsoft')).toBe(true);
+    expect(load({ os: 'web', secret: null }).canSignIn('google')).toBe(false);
   });
 });
 
@@ -148,15 +203,15 @@ describe('access tokens', () => {
     expect(mockSecrets.get('a1')).toBe('refresh');
   });
 
-  it('asks to sign in again when the refresh token stopped working', async () => {
+  it('asks to sign in again when the refresh token stopped working, or came from another client', async () => {
     const oauth = load();
     mockSecrets.set('a1', 'revoked');
     fetchMock.mockResolvedValue(answer({ error: 'invalid_grant', error_description: 'AADSTS70000' }));
+    const expired = { tag: 'SignIn', message: 'accounts.oauth.errors.expired' };
+    await expect(oauth.accessToken('a1', 'microsoft')).rejects.toMatchObject(expired);
 
-    await expect(oauth.accessToken('a1', 'microsoft')).rejects.toMatchObject({
-      tag: 'SignIn',
-      message: 'accounts.oauth.errors.expired',
-    });
+    fetchMock.mockResolvedValue(answer({ error: 'unauthorized_client' }));
+    await expect(oauth.accessToken('a1', 'google')).rejects.toMatchObject(expired);
   });
 
   it('explains why a browser has none', async () => {
@@ -172,6 +227,7 @@ describe('the OAuth redirect', () => {
   it('opens no page, while other links still do', () => {
     expect(redirectSystemPath({ path: 'mailbowox://oauth?code=c&state=s', initial: false })).toBeNull();
     expect(redirectSystemPath({ path: '/oauth?code=c', initial: false })).toBeNull();
+    expect(redirectSystemPath({ path: 'com.googleusercontent.apps.1-a:/oauth?code=c', initial: false })).toBeNull();
     expect(redirectSystemPath({ path: 'mailbowox://theme?css=x', initial: true })).toBe('mailbowox://theme?css=x');
   });
 });

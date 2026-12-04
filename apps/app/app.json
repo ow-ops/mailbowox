@@ -47,6 +47,7 @@
       }
     },
     "android": {
+      "scheme": "com.googleusercontent.apps.103428046410-08jtbtsolj65fndcimcuj3n8aeprj8eh",
       "adaptiveIcon": {
         "backgroundColor": "#c8b8ec",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

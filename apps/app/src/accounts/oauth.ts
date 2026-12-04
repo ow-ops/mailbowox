@@ -11,25 +11,59 @@ import { base64url } from '@/utils/text';
 
 import { getPassword, setPassword } from './secrets';
 
-type Provider = { clientId: string | undefined; authorize: string; token: string; scope: string };
+type Provider = {
+  // Undefined where this build can't sign in with the provider.
+  clientId: string | undefined;
+  clientSecret?: string;
+  // The phone apps' redirect. The desktop shell redirects to a loopback address of its own.
+  redirect: string;
+  authorize: string;
+  token: string;
+  scope: string;
+  query?: Record<string, string>;
+};
+
+// Google has a client for each platform, and sends the phones back to its reversed ID.
+const GOOGLE_CLIENTS = {
+  ios: '103428046410-dc1iorch1tqtr7794t7m5jdbhq3mssk9.apps.googleusercontent.com',
+  android: '103428046410-08jtbtsolj65fndcimcuj3n8aeprj8eh.apps.googleusercontent.com',
+  desktop: '103428046410-rbf2r8hv906mug41j0ucmonu14aedm0s.apps.googleusercontent.com',
+};
+// Google's desktop clients send a secret too, though every copy of the app holds it.
+const GOOGLE_DESKTOP_SECRET = process.env.EXPO_PUBLIC_GOOGLE_DESKTOP_CLIENT_SECRET;
+const googleClient = invoke ? GOOGLE_CLIENTS.desktop : Platform.OS === 'android' ? GOOGLE_CLIENTS.android : GOOGLE_CLIENTS.ios;
 
 const PROVIDERS: Record<OAuthProvider, Provider> = {
   microsoft: {
-    clientId: process.env.EXPO_PUBLIC_MICROSOFT_CLIENT_ID,
+    clientId: 'd67b8a3e-e775-4236-b425-9bac98b3b677',
+    redirect: 'mailbowox://oauth',
     authorize: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
     scope: 'offline_access https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send',
   },
+  google: {
+    clientId: invoke && !GOOGLE_DESKTOP_SECRET ? undefined : googleClient,
+    clientSecret: invoke ? GOOGLE_DESKTOP_SECRET : undefined,
+    redirect: `${googleClient.split('.').reverse().join('.')}:/oauth`,
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    scope: 'https://mail.google.com/',
+    // A refresh token only comes with offline access, and only from the consent page.
+    query: { access_type: 'offline', prompt: 'consent' },
+  },
 };
 
-// Registered with each provider. The desktop shell redirects to a loopback address of its own.
-const APP_REDIRECT = 'mailbowox://oauth';
 // Renewed this long before it expires, so a connection opened with it still gets to log in.
 const MARGIN_MS = 5 * 60_000;
 
 // Not in a browser: Microsoft ends a web page's sign-in after a day.
 export const canSignIn = (provider: OAuthProvider) =>
   !!PROVIDERS[provider].clientId && (Platform.OS !== 'web' || !!invoke);
+
+export const whyNoSignIn = (provider: OAuthProvider) =>
+  t(Platform.OS === 'web' && !invoke ? 'accounts.oauth.notInBrowser' : 'accounts.oauth.unavailable', {
+    provider: t(`accounts.oauth.provider.${provider}`),
+  });
 
 export type Tokens = { refreshToken: string; accessToken: string; expiresAt: number };
 
@@ -46,7 +80,12 @@ const signInAgain = (detail?: string) =>
   Object.assign(new Error(detail ?? t('accounts.oauth.errors.expired')), { tag: 'SignIn' });
 
 async function requestToken(provider: Provider, grant: Record<string, string>) {
-  const form = { client_id: provider.clientId ?? '', scope: provider.scope, ...grant };
+  const form = {
+    client_id: provider.clientId ?? '',
+    ...(provider.clientSecret && { client_secret: provider.clientSecret }),
+    scope: provider.scope,
+    ...grant,
+  };
   // The desktop shell posts it: Microsoft only answers a web page's token request for browser apps.
   const response = invoke
     ? await invoke<TokenResponse>('oauth_token', { url: provider.token, form })
@@ -58,7 +97,8 @@ async function requestToken(provider: Provider, grant: Record<string, string>) {
         })
       ).json()) as TokenResponse);
   if (!response.access_token) {
-    if (response.error === 'invalid_grant') throw signInAgain();
+    // Google ties a refresh token to the client it was issued to, so one synced from another platform is refused.
+    if (response.error === 'invalid_grant' || response.error === 'unauthorized_client') throw signInAgain();
     throw new Error(response.error_description ?? response.error ?? t('accounts.oauth.errors.failed'));
   }
   return {
@@ -68,10 +108,10 @@ async function requestToken(provider: Provider, grant: Record<string, string>) {
   };
 }
 
-async function authorize(url: string): Promise<{ redirectUri: string; callback: string } | null> {
+async function authorize(url: string, redirect: string): Promise<{ redirectUri: string; callback: string } | null> {
   if (invoke) return invoke('oauth_authorize', { url, done: t('accounts.oauth.done') });
-  const result = await openAuthSessionAsync(`${url}&redirect_uri=${encodeURIComponent(APP_REDIRECT)}`, APP_REDIRECT);
-  return result.type === 'success' ? { redirectUri: APP_REDIRECT, callback: result.url } : null;
+  const result = await openAuthSessionAsync(`${url}&redirect_uri=${encodeURIComponent(redirect)}`, redirect);
+  return result.type === 'success' ? { redirectUri: redirect, callback: result.url } : null;
 }
 
 // Null when the user closed the provider's page or declined.
@@ -87,8 +127,9 @@ export async function signIn(provider: OAuthProvider, email: string): Promise<To
     state,
     code_challenge: base64url(sha256(utf8ToBytes(verifier))),
     code_challenge_method: 'S256',
+    ...config.query,
   });
-  const redirect = await authorize(`${config.authorize}?${query}`);
+  const redirect = await authorize(`${config.authorize}?${query}`, config.redirect);
   if (!redirect) return null;
   const answer = new URL(redirect.callback).searchParams;
   if (answer.get('state') !== state) throw new Error(t('accounts.oauth.errors.failed'));
@@ -126,7 +167,7 @@ export function accessToken(accountId: string, provider: OAuthProvider): Promise
   const hit = cached.get(accountId);
   if (hit && hit.expiresAt - MARGIN_MS > Date.now()) return Promise.resolve(hit.accessToken);
   // A vault synced into a browser brings the account along; its token would only be refused there.
-  if (!canSignIn(provider)) return Promise.reject(new Error(t('accounts.oauth.notInBrowser')));
+  if (!canSignIn(provider)) return Promise.reject(new Error(whyNoSignIn(provider)));
   const pending = refreshing.get(accountId);
   if (pending) return pending;
   const refresh = (async () => {
