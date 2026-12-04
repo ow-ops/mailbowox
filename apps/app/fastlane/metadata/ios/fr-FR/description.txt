@@ -3,6 +3,7 @@ mailbowox est une application de mail et de contacts qui se connecte à votre fo
 Mail
 - Plusieurs comptes, lus séparément ou ensemble dans une seule boîte de réception.
 - Conversations, recherche, marqueurs, archivage, déplacement et suppression avec annulation.
+- Signalez un spam, bloquez un expéditeur, renommez ou supprimez vos dossiers.
 - Écrivez, répondez et transférez avec des pièces jointes, et envoyez depuis les alias que vous ajoutez.
 - Les images distantes restent bloquées tant que vous ne les autorisez pas, et le HTML d’un message est nettoyé avant l’affichage.
 

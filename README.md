@@ -11,6 +11,7 @@ Status: pre-release. The app has no store listing yet.
 - **Works offline.** Mail you've opened stays readable, and messages you write offline are sent once you're back online.
 - **Search** across your mailboxes, with `from:`, `to:`, `subject:`, `is:unread`, `is:starred` and `has:attachment`.
 - **Quick triage.** Swipe to archive or mark as read, select several messages at once, and undo an archive, a delete or a send.
+- **Spam and folders.** Report spam, block a sender so their new mail goes to Junk, and rename or delete your folders.
 - **Unsubscribe in one tap** from mailing lists.
 - **Contacts** synced with your provider over CardDAV, suggested as you type an address.
 - **Contact pictures** from Gravatar, or a company's logo or website icon.

@@ -90,6 +90,8 @@ export type DiscoveredSettings = Omit<NativeDiscoveredSettings, 'imap' | 'smtp' 
 export interface MailSession {
   listMailboxes(): Promise<Mailbox[]>;
   createMailbox(name: string): Promise<void>;
+  renameMailbox(from: string, to: string): Promise<void>;
+  deleteMailbox(name: string): Promise<void>;
   fetchOlder(mailbox: string, uidValidity: number, beforeUid: number, limit: number): Promise<MessageSummary[]>;
   fetchBody(mailbox: string, uidValidity: number, uid: number, allowRemote: boolean): Promise<MessageBody>;
   fetchAttachment(mailbox: string, uidValidity: number, uid: number, attachment: AttachmentInfo): Promise<ArrayBuffer>;
@@ -107,6 +109,8 @@ export interface MailStore {
   syncMailbox(session: MailSession, account: string, mailbox: string, limit: number): Promise<SyncOutcome>;
   saveMailboxes(account: string, mailboxes: Mailbox[]): Promise<void>;
   mailboxes(account: string): Promise<Mailbox[]>;
+  renameMailbox(account: string, from: string, to: string, delimiter: string | undefined): Promise<void>;
+  forgetMailbox(account: string, name: string): Promise<void>;
   unreadCounts(account: string): Promise<Map<string, number>>;
   count(boxes: MailboxRef[], filter: ListFilter): Promise<number>;
   page(boxes: MailboxRef[], before: Cursor | undefined, limit: number, grouped: boolean, filter: ListFilter): Promise<Conversation[]>;
@@ -163,6 +167,8 @@ export interface Core {
   buildMessage(draft: Draft): Promise<ArrayBuffer>;
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
+  mailboxDisplayName(name: string): string;
+  mailboxImapName(name: string): string;
   oauthProvider(imapHost: string): OAuthProvider | undefined;
   passwordKey(password: string, salt: Uint8Array): Promise<Uint8Array>;
   discoverContacts(config: AccountConfig): Promise<string | undefined>;

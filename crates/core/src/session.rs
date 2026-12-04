@@ -14,10 +14,12 @@ use io_imap::{
     rfc3501::{
         copy::{ImapCopyUid, ImapMessageCopy, ImapMessageCopyOptions},
         create::ImapMailboxCreate,
+        delete::ImapMailboxDelete,
         fetch::{
             ImapMessageFetch, ImapMessageFetchError, ImapMessageFetchFirst, ImapMessageFetchOptions,
         },
         list::ImapMailboxList,
+        rename::ImapMailboxRename,
         search::{ImapMessageSearch, ImapMessageSearchOptions},
         select::ImapMailboxSelectData,
         store::{ImapMessageStoreOptions, ImapMessageStoreSilent},
@@ -127,6 +129,27 @@ impl MailSession {
         let mut guard = self.inner.lock().await;
         let conn = &mut open(&mut guard)?.conn;
         conn.exec(ImapMailboxCreate::new(mailbox_name(&name)?))
+            .await
+    }
+
+    /// The server renames the mailboxes under it too.
+    pub async fn rename_mailbox(&self, from: String, to: String) -> Result<(), CoreError> {
+        let mut guard = self.inner.lock().await;
+        let conn = &mut open(&mut guard)?.conn;
+        conn.unselect();
+        conn.exec(ImapMailboxRename::new(
+            mailbox_name(&from)?,
+            mailbox_name(&to)?,
+        ))
+        .await
+    }
+
+    /// Its messages go with it, for good.
+    pub async fn delete_mailbox(&self, name: String) -> Result<(), CoreError> {
+        let mut guard = self.inner.lock().await;
+        let conn = &mut open(&mut guard)?.conn;
+        conn.unselect();
+        conn.exec(ImapMailboxDelete::new(mailbox_name(&name)?))
             .await
     }
 

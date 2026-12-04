@@ -13,6 +13,12 @@ const viewStore = createStore<{ view: MailView | null }>(() => ({ view: null }))
 
 export const setMailView = (view: MailView) => viewStore.setState({ view });
 
+// A view of a mailbox that was renamed or deleted moves to where `moved` says it went.
+export function followMailbox(account: string, moved: (mailbox: string) => string) {
+  const { view } = viewStore.getState();
+  if (view?.kind === 'mailbox' && view.account === account) setMailView({ ...view, mailbox: moved(view.mailbox) });
+}
+
 const stillValid = (view: MailView, accounts: Account[]) =>
   view.kind === 'mailbox' ? accounts.some((a) => a.id === view.account) : accounts.length > 1;
 

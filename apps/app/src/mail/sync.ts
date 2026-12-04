@@ -3,7 +3,7 @@ import { createStore, useStore } from 'zustand';
 
 import { forgetToken } from '@/accounts/oauth';
 import { accountConfig, accountExists, getAccount } from '@/accounts/store';
-import { core, type MailSession } from '@/core';
+import { core, type Mailbox, type MailSession } from '@/core';
 import { coreErrorKind } from '@/core/errors';
 import { useAppActive } from '@/hooks/use-app-active';
 import { isOnline, useOnline } from '@/utils/network';
@@ -15,7 +15,7 @@ import type { MailboxRef } from './refs';
 import { mailStore } from './store';
 import { invalidateMail, queryClient } from '@/utils/query-client';
 import { withSession } from './session';
-import { INBOX } from './view';
+import { followMailbox, INBOX } from './view';
 
 export const PAGE_SIZE = 50;
 const IDLE_SECONDS = 120;
@@ -79,6 +79,29 @@ async function refreshMailboxes(accountId: string) {
   if (!accountExists(accountId)) return;
   await (await mailStore()).saveMailboxes(accountId, mailboxes);
   queryClient.invalidateQueries({ queryKey: ['mailboxes', accountId] });
+}
+
+// `leaf` is the last part of the name as people read it; the server renames the folders under it too.
+export async function renameFolder(account: string, folder: Mailbox, leaf: string) {
+  const parent = folder.name.slice(0, folder.delimiter ? folder.name.lastIndexOf(folder.delimiter) + 1 : 0);
+  const to = parent + core.mailboxImapName(leaf);
+  await withSession(account, (s) => s.renameMailbox(folder.name, to));
+  await (await mailStore()).renameMailbox(account, folder.name, to, folder.delimiter);
+  followMailbox(account, (name) =>
+    name === folder.name || (folder.delimiter && name.startsWith(folder.name + folder.delimiter))
+      ? to + name.slice(folder.name.length)
+      : name,
+  );
+  await refreshMailboxes(account);
+  invalidateMail();
+}
+
+export async function deleteFolder(account: string, name: string) {
+  await withSession(account, (s) => s.deleteMailbox(name));
+  await (await mailStore()).forgetMailbox(account, name);
+  followMailbox(account, (viewed) => (viewed === name ? INBOX : viewed));
+  await refreshMailboxes(account);
+  invalidateMail();
 }
 
 const backingOff = new Map<() => void, string>();

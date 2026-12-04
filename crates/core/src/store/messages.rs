@@ -285,6 +285,9 @@ fn new_floor(result: &SyncResult, stored: Option<(i64, i64)>, reset: bool) -> i6
     }
 }
 
+/// What the store keeps per mailbox.
+const MAILBOX_TABLES: [&str; 3] = ["messages", "sync_state", "bodies"];
+
 #[cfg_attr(not(target_arch = "wasm32"), uniffi::export(async_runtime = "tokio"))]
 #[cfg_attr(target_arch = "wasm32", uniffi::export)]
 impl MailStore {
@@ -552,6 +555,52 @@ impl MailStore {
             ])
             .await
             .map(drop)
+    }
+
+    /// Moves what is kept of the mailbox, and of those under it, to their new
+    /// names, as the server renamed them.
+    pub async fn rename_mailbox(
+        &self,
+        account: String,
+        from: String,
+        to: String,
+        delimiter: Option<String>,
+    ) -> Result<(), CoreError> {
+        let (account, from, to) = (account.as_str(), from.as_str(), to.as_str());
+        // Without a delimiter there are no mailboxes under it, and NULL matches no name.
+        let children = delimiter.map(|delimiter| format!("{from}{delimiter}"));
+        let children = children.as_deref();
+        let _writing = self.writes.lock().await;
+        let statements = MAILBOX_TABLES.map(|table| {
+            statement!(
+                format!(
+                    "UPDATE {table} SET mailbox = ? || substr(mailbox, length(?) + 1)
+                     WHERE account = ? AND (mailbox = ? OR substr(mailbox, 1, length(?)) = ?)"
+                ),
+                to,
+                from,
+                account,
+                from,
+                children,
+                children
+            )
+        });
+        self.exec.batch(statements.to_vec()).await?;
+        Ok(())
+    }
+
+    pub async fn forget_mailbox(&self, account: String, name: String) -> Result<(), CoreError> {
+        let (account, name) = (account.as_str(), name.as_str());
+        let _writing = self.writes.lock().await;
+        let statements = MAILBOX_TABLES.map(|table| {
+            statement!(
+                format!("DELETE FROM {table} WHERE account = ? AND mailbox = ?"),
+                account,
+                name
+            )
+        });
+        self.exec.batch(statements.to_vec()).await?;
+        Ok(())
     }
 
     pub async fn delete_account(&self, account: String) -> Result<(), CoreError> {

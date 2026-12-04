@@ -136,6 +136,8 @@ function wrap(session: native.MailSessionLike): MailSession {
   const wrapped = explainErrors<MailSession>({
     listMailboxes: async () => (await session.listMailboxes()).map(fromMailbox),
     createMailbox: (name) => session.createMailbox(name),
+    renameMailbox: (from, to) => session.renameMailbox(from, to),
+    deleteMailbox: (name) => session.deleteMailbox(name),
     fetchOlder: async (mailbox, uidValidity, beforeUid, limit) =>
       (await session.fetchOlder(mailbox, uidValidity, beforeUid, limit)).map(fromSummary),
     fetchBody: (mailbox, uidValidity, uid, allowRemote) => session.fetchBody(mailbox, uidValidity, uid, allowRemote),
@@ -205,6 +207,8 @@ function wrapStore(store: native.MailStoreLike): MailStore {
     seenAddresses: () => store.seenAddresses(),
     search: async (boxes, query, limit) => (await store.search(boxes, query, limit)).map(fromStored),
     storedAccounts: () => store.storedAccounts(),
+    renameMailbox: (account, from, to, delimiter) => store.renameMailbox(account, from, to, delimiter),
+    forgetMailbox: (account, name) => store.forgetMailbox(account, name),
     deleteAccount: (account) => store.deleteAccount(account),
     syncContacts: (config, account, home) => store.syncContacts(toConfig(config), account, home),
     addressBooks: async () => (await store.addressBooks()).map(({ account, book }) => ({ ...book, account })),
@@ -245,6 +249,8 @@ export const core = explainErrors<Core>({
   buildMessage: async (draft) => native.buildMessage(draft),
   configureRelay: (url, token) => native.configureRelay(url, token),
   htmlToText: (html) => native.htmlToText(html),
+  mailboxDisplayName: (name) => native.mailboxDisplayName(name),
+  mailboxImapName: (name) => native.mailboxImapName(name),
   oauthProvider: (imapHost) => {
     const provider = native.oauthProvider(imapHost);
     return provider === undefined ? undefined : fromOAuthProvider(provider);

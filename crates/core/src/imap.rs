@@ -272,6 +272,11 @@ impl ImapConn {
         Ok(data)
     }
 
+    /// After renaming or deleting a mailbox, whichever was selected is selected again before its next use.
+    pub(crate) fn unselect(&mut self) {
+        self.selected = None;
+    }
+
     pub(crate) async fn selected_uid_validity(&mut self, mailbox: &str) -> Result<u32, CoreError> {
         let uid_validity = match &self.selected {
             Some((name, uid_validity)) if name == mailbox => *uid_validity,

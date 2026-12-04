@@ -179,5 +179,13 @@
     "action": "Imprimer",
     "from": "De : {{list}}",
     "failed": "Impression impossible"
+  },
+  "folders": {
+    "name": "Nom du dossier",
+    "rename": "Renommer",
+    "delete": "Supprimer",
+    "delimiter": "Un nom de dossier ne peut pas contenir « {{delimiter}} ».",
+    "deleteConfirm": "Supprimer « {{name}} » et tous les messages qu’il contient ?",
+    "deleteLabelConfirm": "Supprimer le libellé « {{name}} » ? Ses messages restent dans Tous les messages."
   }
 }

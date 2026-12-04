@@ -179,5 +179,13 @@
     "action": "Print",
     "from": "From: {{list}}",
     "failed": "Couldn't print"
+  },
+  "folders": {
+    "name": "Folder name",
+    "rename": "Rename",
+    "delete": "Delete",
+    "delimiter": "A folder name can’t contain “{{delimiter}}”.",
+    "deleteConfirm": "Delete “{{name}}” and all the mail in it?",
+    "deleteLabelConfirm": "Delete the label “{{name}}”? Its mail stays in All Mail."
   }
 }

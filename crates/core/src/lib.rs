@@ -40,6 +40,7 @@ mod tls;
 mod transport;
 mod types;
 mod unsubscribe;
+mod utf7;
 mod vcard;
 
 pub use category::Category;
@@ -67,6 +68,28 @@ uniffi::setup_scaffolding!();
 )]
 pub fn html_to_text(html: String) -> String {
     text::html_to_text(&html)
+}
+
+/// A mailbox name as people read it, from the way IMAP writes it.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands strings over by value"
+)]
+pub fn mailbox_display_name(name: String) -> String {
+    utf7::decode(&name)
+}
+
+/// The way IMAP writes a mailbox name people typed.
+#[uniffi::export]
+#[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands strings over by value"
+)]
+pub fn mailbox_imap_name(name: String) -> String {
+    utf7::encode(&name)
 }
 
 /// The provider whose OAuth sign-in a server takes in place of a password.

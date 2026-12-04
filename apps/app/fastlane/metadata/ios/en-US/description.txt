@@ -3,6 +3,7 @@ mailbowox is a mail and contacts app that connects to your provider over IMAP, S
 Mail
 - Several accounts, read separately or together in one inbox.
 - Conversations, search, flags, archive, move and delete with undo.
+- Report spam, block a sender, and rename or delete your folders.
 - Write, reply and forward with attachments, and send from the aliases you add.
 - Remote images stay blocked until you allow them, and the HTML of a message is cleaned before it is shown.
 

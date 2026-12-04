@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -9,12 +10,17 @@ import { AccountDot } from '@/components/account-mark';
 import { ThemedText } from '@/components/themed-text';
 import { Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Mailbox } from '@/core';
-import { mailboxDepth, mailboxIcon, mailboxLabel, orderMailboxes } from '@/mail/mailboxes';
+import { core, type Mailbox } from '@/core';
+import { explainError } from '@/core/errors';
+import { t } from '@/i18n';
+import { hasSubfolders, mailboxDepth, mailboxIcon, mailboxLabel, orderMailboxes } from '@/mail/mailboxes';
 import { useMailboxes, useUnreadCount } from '@/mail/queries';
+import { deleteFolder } from '@/mail/sync';
 import { INBOX, sameView, type MailView } from '@/mail/view';
+import { ask, confirmAction, type Choice } from '@/utils/dialog';
 import { writeItem } from '@/utils/kv';
 import { readJson } from '@/utils/stored';
+import { showError } from '@/utils/toast';
 
 // The accounts folded in the mailbox switcher, kept on this device only.
 const KEY = 'mailboxes.collapsed';
@@ -36,6 +42,38 @@ const ALL_UNREAD: SymbolViewProps['name'] = {
   android: 'mark_email_unread',
   web: 'mark_email_unread',
 };
+
+// Servers refuse to delete a folder with folders under it, or leave them behind. On Gmail a folder is a label, whose
+// mail stays in All Mail.
+function folderChoices(account: Account, folder: Mailbox, mailboxes: Mailbox[]): Choice[] {
+  const name = mailboxLabel(folder);
+  const confirmRemove = () => {
+    const gmail = core.oauthProvider(account.imap.host) === 'google';
+    confirmAction(
+      t(gmail ? 'mail.folders.deleteLabelConfirm' : 'mail.folders.deleteConfirm', { name }),
+      t('mail.folders.delete'),
+      () =>
+        void deleteFolder(account.id, folder.name).catch((error: unknown) =>
+          showError(t('common.actionFailed'), explainError(error).summary),
+        ),
+    );
+  };
+  return [
+    {
+      label: t('mail.folders.rename'),
+      onPress: () => router.push({ pathname: '/folder-name', params: { account: account.id, folder: folder.name } }),
+    },
+    ...(hasSubfolders(folder, mailboxes)
+      ? []
+      : [
+          {
+            label: t('mail.folders.delete'),
+            style: 'destructive' as const,
+            onPress: confirmRemove,
+          },
+        ]),
+  ];
+}
 
 // Until the first sync lists the account's mailboxes, the inbox is the one we know exists.
 const FALLBACK: Mailbox[] = [{ name: INBOX, role: 'inbox', selectable: true }];
@@ -106,6 +144,7 @@ function AccountMailboxes({ account, collapsible, current, onSelect }: AccountPr
             unread={data?.unread[mailbox.name]}
             selected={!!current && sameView(view, current)}
             onPress={() => onSelect(view)}
+            actions={mailbox.role ? undefined : folderChoices(account, mailbox, data?.mailboxes ?? [])}
           />
         );
       })}
@@ -151,16 +190,30 @@ type RowProps = {
   unread?: number;
   selected: boolean;
   onPress: () => void;
+  // Offered on a long press, and to assistive technologies as actions.
+  actions?: Choice[];
 };
 
-export function MailboxRow({ icon, label, depth = 0, unread, selected, onPress }: RowProps) {
+export function MailboxRow({ icon, label, depth = 0, unread, selected, onPress, actions }: RowProps) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const openActions = actions && (() => ask(label, [...actions, { label: t('common.cancel'), style: 'cancel' }]));
+  // react-native-web hands right-clicks to Pressable, though React Native's types leave the prop out.
+  const rightClick = openActions && {
+    onContextMenu: (event: { preventDefault: () => void }) => {
+      event.preventDefault();
+      openActions();
+    },
+  };
   return (
     <Pressable
+      {...rightClick}
       onPress={onPress}
+      onLongPress={openActions}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      accessibilityActions={actions?.map((action) => ({ name: action.label }))}
+      onAccessibilityAction={({ nativeEvent }) => actions?.find((action) => action.label === nativeEvent.actionName)?.onPress?.()}
       accessibilityLabel={unread ? t('mail.mailboxes.unreadLabel', { label, count: unread }) : label}
       style={({ pressed }) => [
         styles.row,

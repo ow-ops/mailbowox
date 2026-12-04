@@ -1448,3 +1448,42 @@ async fn counts_what_a_filter_keeps_across_mailboxes() {
     assert_eq!(count(unread(Some(Category::Updates))).await.unwrap(), 0);
     assert_eq!(count(unread(None)).await.unwrap(), 3);
 }
+
+#[tokio::test]
+async fn a_renamed_mailbox_takes_its_children_and_state_along_and_a_deleted_one_goes_alone() {
+    let store = store().await;
+    for (mailbox, uid) in [("Work", 1), ("Work/2026", 2), ("Workshop", 3), ("INBOX", 4)] {
+        let synced = sync(state(1, 10), true, vec![summary(uid, 100)], vec![], false);
+        store
+            .apply_sync("a", mailbox, &synced)
+            .await
+            .expect("applied");
+    }
+
+    store
+        .rename_mailbox(
+            "a".to_owned(),
+            "Work".to_owned(),
+            "Job".to_owned(),
+            Some("/".to_owned()),
+        )
+        .await
+        .expect("renamed");
+    assert_eq!(uids(&store, "a", "Job").await, [1]);
+    assert_eq!(uids(&store, "a", "Job/2026").await, [2]);
+    assert_eq!(uids(&store, "a", "Workshop").await, [3]);
+    assert_eq!(uids(&store, "a", "Work").await, Vec::<u32>::new());
+    let kept = store
+        .sync_state("a".to_owned(), "Job/2026".to_owned())
+        .await
+        .expect("read");
+    assert_eq!(kept.map(|kept| kept.uid_next), Some(10));
+
+    store
+        .forget_mailbox("a".to_owned(), "Job".to_owned())
+        .await
+        .expect("forgotten");
+    assert_eq!(uids(&store, "a", "Job").await, Vec::<u32>::new());
+    assert_eq!(uids(&store, "a", "Job/2026").await, [2]);
+    assert_eq!(uids(&store, "a", "INBOX").await, [4]);
+}
