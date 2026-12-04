@@ -76,7 +76,12 @@
     "trashed": "Moved to Trash",
     "moved": "Moved to {{mailbox}}",
     "undo": "Undo",
-    "undoFailed": "Couldn't put the messages back"
+    "undoFailed": "Couldn't put the messages back",
+    "spam": "Report spam",
+    "notSpam": "Not spam",
+    "junked": "Moved to Junk",
+    "block": "Block sender",
+    "blocked": "Blocked {{email}}. Their new mail goes to Junk."
   },
   "reader": {
     "select": "Choose a message to read it here.",

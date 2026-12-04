@@ -54,6 +54,7 @@ describe('notifications in the desktop shell', () => {
     mockRenewsAt.mockReturnValue(60_000);
     await setNotifyNewMail('a3', true);
     expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [],
       accounts: [{ id: 'a3', imap, username: 'carol', password: 'token-1', method: 'xoauth2' }],
     });
 
@@ -61,6 +62,7 @@ describe('notifications in the desktop shell', () => {
     mockRenewsAt.mockReturnValue(120_000);
     await jest.advanceTimersByTimeAsync(60_000);
     expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [],
       accounts: [{ id: 'a3', imap, username: 'carol', password: 'token-2', method: 'xoauth2' }],
     });
 
@@ -73,7 +75,8 @@ describe('notifications in the desktop shell', () => {
     jest.useFakeTimers({ now: 0 });
     mockRefusal = new Error('offline');
     await setNotifyNewMail('a3', true);
-    expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', { accounts: [] });
+    expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [], accounts: [] });
 
     mockRefusal = Object.assign(new Error('expired'), { tag: 'SignIn' });
     await jest.advanceTimersByTimeAsync(60_000);
@@ -91,11 +94,13 @@ describe('notifications in the desktop shell', () => {
 
     expect(requestPermission).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [],
       accounts: [{ id: 'a1', imap, username: 'alice', password: 'pw', method: 'password' }],
     });
 
     await setNotifyNewMail('a1', false);
-    expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', { accounts: [] });
+    expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [], accounts: [] });
   });
 
   it('leaves out an account whose password is missing', async () => {
@@ -103,6 +108,7 @@ describe('notifications in the desktop shell', () => {
     await setNotifyNewMail('a2', true);
 
     expect(mockInvoke).toHaveBeenLastCalledWith('watch_inboxes', {
+      blockedSenders: [],
       accounts: [{ id: 'a1', imap, username: 'alice', password: 'pw', method: 'password' }],
     });
   });

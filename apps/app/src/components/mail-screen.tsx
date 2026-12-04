@@ -79,7 +79,8 @@ export function MailScreen() {
   const checked = selectedConversations(conversations, selection.keys);
   const every = allSelected(conversations, selection.keys);
   const toggleAll = () => setSelected(every ? [] : conversations.map(conversationKey));
-  const inArchive = useInArchive(view);
+  const inArchive = useViewing(view, 'archive');
+  const inJunk = useViewing(view, 'junk');
 
   const [resetKey, setResetKey] = useState({ view, split });
   if (resetKey.view !== view || resetKey.split !== split) {
@@ -240,7 +241,7 @@ export function MailScreen() {
           ) : (
             <MessageList view={view} selected={selected} onOpen={split ? setSelectedMessage : undefined} />
           )}
-          {selection.selecting && <SelectionBar selected={checked} inArchive={inArchive} />}
+          {selection.selecting && <SelectionBar selected={checked} inArchive={inArchive} inJunk={inJunk} />}
         </View>
         {split && (
           <View style={[styles.reader, { paddingTop: sidebar ? 0 : topInset }]}>
@@ -261,9 +262,9 @@ export function MailScreen() {
   );
 }
 
-function useInArchive(view: MailView) {
-  const archive = useRoleMailbox(boxesOf(view, useAccounts())[0].account, 'archive');
-  return view.kind === 'mailbox' && archive === view.mailbox;
+function useViewing(view: MailView, role: 'archive' | 'junk') {
+  const mailbox = useRoleMailbox(boxesOf(view, useAccounts())[0].account, role);
+  return view.kind === 'mailbox' && mailbox === view.mailbox;
 }
 
 const styles = StyleSheet.create({

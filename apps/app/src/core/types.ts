@@ -80,7 +80,7 @@ type Oldest = { uid: number; date: number; uidValidity: number };
 export type QueuedMessage = { id: number; account: string; queuedAt: number; error: string | null; draft: Draft };
 // A composer's local draft attachment; `data` is missing while a forwarded one is still downloading.
 export type DraftAttachment = { key: string; filename: string; mimeType: string; size: number; data?: ArrayBuffer };
-type SyncOutcome = { reset: boolean; truncated: boolean; arrived: MessageSummary[] };
+type SyncOutcome = { reset: boolean; truncated: boolean; arrived: MessageSummary[]; uidValidity: number };
 export type DiscoveredSettings = Omit<NativeDiscoveredSettings, 'imap' | 'smtp' | 'source'> & {
   imap?: ServerConfig;
   smtp?: ServerConfig;

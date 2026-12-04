@@ -76,7 +76,12 @@
     "trashed": "Placé dans la corbeille",
     "moved": "Déplacé vers {{mailbox}}",
     "undo": "Annuler",
-    "undoFailed": "Impossible de remettre les messages"
+    "undoFailed": "Impossible de remettre les messages",
+    "spam": "Signaler comme spam",
+    "notSpam": "Pas un spam",
+    "junked": "Placé dans les indésirables",
+    "block": "Bloquer l’expéditeur",
+    "blocked": "{{email}} est bloqué. Ses nouveaux messages iront dans les indésirables."
   },
   "reader": {
     "select": "Choisissez un message pour le lire ici.",

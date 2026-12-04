@@ -2,8 +2,8 @@
 //! shows the newest message that arrives. It runs while the window is closed to the tray, which
 //! the app's own watcher does not. The gateway does the same for phones (crates/gateway/src/push).
 
-use std::collections::HashMap;
-use std::sync::Mutex;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use backon::{BackoffBuilder, ExponentialBackoff, ExponentialBuilder};
@@ -93,6 +93,26 @@ pub(crate) fn content(message: &MessageSummary) -> (String, String) {
     (title, body)
 }
 
+/// Senders the app moves new mail from to Junk, whose mail shows no notification. Kept apart from
+/// the watchers, which keep running when only this list changes.
+#[derive(Default)]
+pub(crate) struct Blocked(Mutex<HashSet<String>>);
+
+impl Blocked {
+    pub(crate) fn set(&self, senders: &[String]) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) =
+            senders.iter().map(|email| email.to_lowercase()).collect();
+    }
+
+    pub(crate) fn sent(&self, message: &MessageSummary) -> bool {
+        let blocked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        message
+            .from
+            .iter()
+            .any(|from| blocked.contains(&from.email.to_lowercase()))
+    }
+}
+
 /// One watcher per account, restarted when what the app hands over changes.
 #[derive(Default)]
 pub(crate) struct Inboxes(Mutex<HashMap<String, (Watched, JoinHandle<()>)>>);
@@ -103,10 +123,7 @@ impl Inboxes {
     where
         F: Fn(&str, &MessageSummary) + Clone + Send + Sync + 'static,
     {
-        let mut watching = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut watching = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         watching.retain(|id, (current, task)| {
             let keep = accounts
                 .iter()
@@ -317,6 +334,14 @@ mod tests {
 
             category: mailbowox_core::Category::Primary,
         }
+    }
+
+    #[test]
+    fn a_blocked_sender_is_known_whatever_the_case() {
+        let blocked = Blocked::default();
+        blocked.set(&["Spam@Example.org".into()]);
+        assert!(blocked.sent(&message(Some(("spam@example.ORG", None)), "Win", "")));
+        assert!(!blocked.sent(&message(Some(("bob@example.org", None)), "Lunch?", "")));
     }
 
     #[test]

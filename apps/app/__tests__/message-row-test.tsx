@@ -14,7 +14,15 @@ jest.mock('@/mail/queries', () => ({ useBlockedCount: () => ({ data: 0 }), useRo
 
 const useMessageActions = jest.mocked(jest.requireMock<typeof import('@/mail/actions')>('@/mail/actions').useMessageActions);
 
-const actions = { toggleSeen: jest.fn(), toggleFlagged: jest.fn(), archive: jest.fn(), remove: jest.fn() };
+const actions = {
+  toggleSeen: jest.fn(),
+  toggleFlagged: jest.fn(),
+  archive: jest.fn(),
+  remove: jest.fn(),
+  inJunk: false,
+  spam: jest.fn(),
+  block: undefined,
+};
 
 function item(overrides: Partial<StoredItem['summary']> = {}, flags = {}): StoredItem {
   return {
@@ -94,7 +102,7 @@ describe('message row', () => {
     await renderWithQueries(row(single(item({}, { seen: false }))));
 
     const names = screen.getByRole('button').props.accessibilityActions.map((a: { label: string }) => a.label);
-    expect(names).toEqual(['Mark as read', 'Flag', 'Archive', 'Delete', 'Move']);
+    expect(names).toEqual(['Mark as read', 'Flag', 'Archive', 'Delete', 'Move', 'Report spam']);
   });
 
   it('runs the action an assistive technology picks', async () => {
@@ -144,5 +152,14 @@ describe('message row', () => {
 
     const names = screen.getByRole('button').props.accessibilityActions.map((a: { label: string }) => a.label);
     expect(names).not.toContain('Archive');
+  });
+
+  it('offers to take a message in Junk out of it', async () => {
+    useMessageActions.mockReturnValue({ ...actions, inJunk: true });
+    await renderWithQueries(row(single(item())));
+
+    const names = screen.getByRole('button').props.accessibilityActions.map((a: { label: string }) => a.label);
+    expect(names).toContain('Not spam');
+    expect(names).not.toContain('Report spam');
   });
 });

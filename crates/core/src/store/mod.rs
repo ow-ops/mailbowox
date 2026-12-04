@@ -133,6 +133,7 @@ impl MailStore {
         if result.reset || result.truncated {
             self.exhausted.resume(&account, &mailbox);
         }
+        let uid_validity = result.state.uid_validity;
         let arrived = match since {
             Some(state) if !result.reset => result
                 .changed
@@ -145,6 +146,7 @@ impl MailStore {
             reset: result.reset,
             truncated: result.truncated,
             arrived,
+            uid_validity,
         })
     }
 }

@@ -17,26 +17,20 @@ jest.mock('@/mail/new-mail', () => ({ notifiesNewMail: (id: string) => id !== 'q
 jest.mock('@/push/register', () => ({ isPushOn: (id: string) => id === 'pushed' }));
 jest.mock('@/push/config', () => ({ ANDROID_CHANNEL: 'mail' }));
 jest.mock('@/push/payload', () => ({ accountHash: async (email: string) => `hash of ${email}` }));
-jest.mock('@/mail/sync', () => ({ PAGE_SIZE: 50 }));
+jest.mock('@/mail/sync', () => ({
+  syncInbox: jest.fn(async (_session: unknown, account: string) => [
+    { subject: `Hello from ${account}`, from: [{ name: 'Bob', email: 'bob@example.com' }] },
+  ]),
+}));
 jest.mock('@/mail/session', () => ({ withSession: (account: string, run: (s: unknown) => unknown) => run(account) }));
-jest.mock('@/mail/store', () => {
-  const store = {
-    syncMailbox: jest.fn(async (account: string) => ({
-      reset: false,
-      truncated: false,
-      arrived: [{ subject: `Hello from ${account}`, from: [{ name: 'Bob', email: 'bob@example.com' }] }],
-    })),
-  };
-  return { mailStore: async () => store, store };
-});
 
 const run = jest.mocked(TaskManager.defineTask).mock.calls[0][1] as () => Promise<unknown>;
-const { store } = jest.requireMock<{ store: { syncMailbox: jest.Mock } }>('@/mail/store');
+const { syncInbox } = jest.requireMock<{ syncInbox: jest.Mock }>('@/mail/sync');
 
 describe('the background check', () => {
   it('syncs each inbox that has no push and tells of what arrived', async () => {
     await run();
-    expect(store.syncMailbox.mock.calls.map((call) => call[1])).toEqual(['polled']);
+    expect(syncInbox.mock.calls.map((call) => call[1])).toEqual(['polled']);
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
     expect(jest.mocked(Notifications.scheduleNotificationAsync).mock.calls[0][0].content).toMatchObject({
       title: 'Bob',

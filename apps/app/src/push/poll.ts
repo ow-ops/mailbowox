@@ -8,9 +8,7 @@ import { t } from '@/i18n';
 import { addressName } from '@/mail/address';
 import { markNotifyNewMail, notifiesNewMail } from '@/mail/new-mail';
 import { withSession } from '@/mail/session';
-import { mailStore } from '@/mail/store';
-import { PAGE_SIZE } from '@/mail/sync';
-import { INBOX } from '@/mail/view';
+import { syncInbox } from '@/mail/sync';
 
 import { ANDROID_CHANNEL } from './config';
 import { accountHash } from './payload';
@@ -23,12 +21,9 @@ const POLL_TASK = 'mailbowox-poll';
 const polled = () => getAccounts().filter(({ id }) => notifiesNewMail(id) && !isPushOn(id));
 
 TaskManager.defineTask(POLL_TASK, async () => {
-  const store = await mailStore();
   for (const account of polled()) {
-    const outcome = await withSession(account.id, (s) => store.syncMailbox(s, account.id, INBOX, PAGE_SIZE)).catch(
-      () => null,
-    );
-    for (const message of outcome?.arrived ?? []) {
+    const arrived = await withSession(account.id, (s) => syncInbox(s, account.id)).catch(() => []);
+    for (const message of arrived) {
       const sender = message.from[0];
       await Notifications.scheduleNotificationAsync({
         content: {

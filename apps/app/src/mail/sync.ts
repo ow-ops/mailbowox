@@ -8,6 +8,7 @@ import { coreErrorKind } from '@/core/errors';
 import { useAppActive } from '@/hooks/use-app-active';
 import { isOnline, useOnline } from '@/utils/network';
 
+import { isBlocked } from './blocked';
 import { roleMailbox } from './mailboxes';
 import { announceNewMail } from './new-mail';
 import type { MailboxRef } from './refs';
@@ -34,18 +35,46 @@ function clearSyncError(accountId: string) {
 
 export const useSyncErrors = () => useStore(syncErrors);
 
+export async function roleMailboxOrCreate(account: string, role: 'archive' | 'junk') {
+  const found = await roleMailbox(account, role);
+  if (found) return found;
+  const name = role === 'archive' ? 'Archive' : 'Junk';
+  await withSession(account, (s) => s.createMailbox(name));
+  await refreshMailboxes(account);
+  return name;
+}
+
+// New mail from blocked senders goes on to Junk and is left out of what arrived.
+export async function syncInbox(session: MailSession, account: string) {
+  const store = await mailStore();
+  const { arrived, uidValidity } = await store.syncMailbox(session, account, INBOX, PAGE_SIZE);
+  const blocked = arrived.filter((message) => message.from.some((sender) => isBlocked(sender.email)));
+  if (blocked.length === 0) return arrived;
+  const uids = blocked.map((message) => message.uid);
+  try {
+    await session.moveMessages(INBOX, uidValidity, uids, await roleMailboxOrCreate(account, 'junk'));
+    await store.removeMessages(uids.map((uid) => ({ account, mailbox: INBOX, uidValidity, uid })));
+  } catch {
+    // Left in the inbox, the mail still isn't announced, and the next sync no longer counts it as new.
+  }
+  return arrived.filter((message) => !blocked.includes(message));
+}
+
 async function syncWith(session: MailSession, box: MailboxRef) {
   const store = await mailStore();
-  const outcome = await store.syncMailbox(session, box.account, box.mailbox, PAGE_SIZE);
+  const arrived =
+    box.mailbox === INBOX
+      ? await syncInbox(session, box.account)
+      : (await store.syncMailbox(session, box.account, box.mailbox, PAGE_SIZE)).arrived;
   // Removed while the server was answering: its data is being deleted, and this sync put some back.
   if (!accountExists(box.account)) return store.deleteAccount(box.account);
   invalidateMail();
-  if (box.mailbox === INBOX) announceNewMail(box.account, outcome.arrived);
+  if (box.mailbox === INBOX) announceNewMail(box.account, arrived);
 }
 
 export const syncMailbox = (box: MailboxRef) => withSession(box.account, (session) => syncWith(session, box));
 
-export async function refreshMailboxes(accountId: string) {
+async function refreshMailboxes(accountId: string) {
   const mailboxes = await withSession(accountId, (s) => s.listMailboxes());
   if (!accountExists(accountId)) return;
   await (await mailStore()).saveMailboxes(accountId, mailboxes);

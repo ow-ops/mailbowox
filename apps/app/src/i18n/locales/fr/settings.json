@@ -217,9 +217,12 @@
       "never": "Ne jamais charger"
     },
     "remoteSenders": "Expéditeurs dont les images se chargent toujours",
-    "remoteSendersCount_one": "{{count}} expéditeur",
-    "remoteSendersCount_other": "{{count}} expéditeurs",
+    "sendersCount_one": "{{count}} expéditeur",
+    "sendersCount_other": "{{count}} expéditeurs",
     "remoteSendersHint": "Les images de ces expéditeurs se chargent sans demander. Choisissez-en un pour qu’on vous redemande.",
+    "blockedSenders": "Expéditeurs bloqués",
+    "blockedSendersHint": "Les nouveaux messages de ces expéditeurs vont dans les indésirables quand l’application se synchronise. Une notification push peut encore s’afficher avant. Choisissez-en un pour le débloquer.",
+    "unblock": "Débloquer",
     "stopLoading": "Ne plus charger automatiquement",
     "pictures": "Photos des contacts",
     "picturesDetail": "Affiche la photo qu'un expéditeur a mise sur Gravatar, sinon le logo ou l'icône du site de son entreprise. Gravatar et ces sites apprennent quelles adresses vous consultez."

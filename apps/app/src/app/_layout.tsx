@@ -153,6 +153,7 @@ function RootStack() {
         <Stack.Screen name="signature" options={{ title: t('settings.signature.title') }} />
         <Stack.Screen name="account-name" options={{ title: t('settings.account.name') }} />
         <Stack.Screen name="remote-senders" />
+        <Stack.Screen name="blocked-senders" />
         <Stack.Screen name="relay" />
         <Stack.Screen name="themes" />
         <Stack.Screen name="theme-catalog" />

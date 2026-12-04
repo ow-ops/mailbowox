@@ -1,7 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 
+import { getAccount } from '@/accounts/store';
 import type { MailSession } from '@/core';
 import { t } from '@/i18n';
+import { usePref } from '@/prefs/store';
 import { confirmAction } from '@/utils/dialog';
 import { showError, showToast } from '@/utils/toast';
 
@@ -13,7 +15,10 @@ import { useRoleMailbox } from './queries';
 import { seenChange } from './selection';
 import { withSession } from './session';
 import { mailStore } from './store';
-import { refreshMailboxes } from './sync';
+import { block, unblock } from './blocked';
+import { ownAddresses } from './filters';
+import { roleMailboxOrCreate } from './sync';
+import { INBOX } from './view';
 
 type FlagChange = { items: MailItem[]; flag: 'seen' | 'flagged'; value: boolean };
 
@@ -60,20 +65,14 @@ export function useSetFlag() {
   });
 }
 
-// Archive and Trash resolve per account. Without an archive mailbox, archiving creates one named Archive; without
-// Trash, or from Trash itself, deleting is for good.
-export type Destination = 'archive' | 'trash' | { mailbox: string };
-
-async function createArchive(account: string) {
-  await withSession(account, (s) => s.createMailbox('Archive'));
-  await refreshMailboxes(account);
-  return 'Archive';
-}
+// Archive, Junk and Trash resolve per account. Archive and Junk are created when missing; without Trash, or from
+// Trash itself, deleting is for good.
+export type Destination = 'archive' | 'junk' | 'trash' | { mailbox: string };
 
 async function resolve(destination: Destination, { account, mailbox }: Group) {
   if (typeof destination === 'object') return destination.mailbox;
+  if (destination !== 'trash') return roleMailboxOrCreate(account, destination);
   const found = await roleMailbox(account, destination);
-  if (destination === 'archive') return found ?? (await createArchive(account));
   return found && found !== mailbox ? found : null;
 }
 
@@ -118,23 +117,35 @@ const undoable = (moved: Moved[]) =>
 
 async function movedLabel(destination: Destination, account: string) {
   if (destination === 'archive') return t('mail.actions.archived');
+  if (destination === 'junk') return t('mail.actions.junked');
   if (destination === 'trash') return t('mail.actions.trashed');
   const mailbox = (await (await mailStore()).mailboxes(account)).find((m) => m.name === destination.mailbox);
   return t('mail.actions.moved', { mailbox: mailbox ? mailboxLabel(mailbox) : destination.mailbox });
 }
 
+type Move = {
+  items: MailItem[];
+  destination: Destination;
+  // In place of the toast saying where the messages went, and what undoing it also takes back.
+  label?: string;
+  undo?: () => void;
+};
+
 export function useMoveMessages() {
   return useMutation({
-    mutationFn: ({ items, destination }: { items: MailItem[]; destination: Destination }) => moveAll(items, destination),
+    mutationFn: ({ items, destination }: Move) => moveAll(items, destination),
     onMutate: async ({ items }) => {
       await (await mailStore()).removeMessages(items);
       invalidateMail();
     },
-    onSuccess: async (moved, { destination }) => {
+    onSuccess: async (moved, { destination, label, undo }) => {
       if (!undoable(moved)) return;
-      showToast(await movedLabel(destination, moved[0].account), {
+      showToast(label ?? (await movedLabel(destination, moved[0].account)), {
         label: t('mail.actions.undo'),
-        onClick: () => void moveBack(moved).catch((error: unknown) => showError(t('mail.actions.undoFailed'), explainError(error).summary)),
+        onClick: () => {
+          undo?.();
+          void moveBack(moved).catch((error: unknown) => showError(t('mail.actions.undoFailed'), explainError(error).summary));
+        },
       });
     },
     onError: async (_error, { items }) => {
@@ -170,6 +181,23 @@ export function useBulkActions() {
         then,
       ),
     toggleSeen: (conversations: Conversation[]) => setFlag.mutate({ ...seenChange(conversations), flag: 'seen' }),
+    reportSpam: (conversations: Conversation[]) =>
+      move.mutate({ items: conversations.flatMap((c) => c.inView), destination: 'junk' }),
+    // Their senders are unblocked too, or the next sync would take the mail back to Junk.
+    notSpam: (conversations: Conversation[]) => {
+      const items = conversations.flatMap((c) => c.inView);
+      unblock(items.flatMap((item) => item.summary.from.map((sender) => sender.email)));
+      move.mutate({ items, destination: { mailbox: INBOX } });
+    },
+    block: (conversation: Conversation, email: string) => {
+      block(email);
+      move.mutate({
+        items: conversation.inView,
+        destination: 'junk',
+        label: t('mail.actions.blocked', { email }),
+        undo: () => unblock([email]),
+      });
+    },
   };
 }
 
@@ -178,6 +206,11 @@ export function useBulkActions() {
 export function useMessageActions(conversation: Conversation) {
   const { latest, messages, inView } = conversation;
   const archive = useRoleMailbox(latest.account, 'archive');
+  const inJunk = useRoleMailbox(latest.account, 'junk') === latest.mailbox;
+  const sender = latest.summary.from[0]?.email;
+  const blocked = usePref('blockedSenders');
+  const own = ownAddresses(getAccount(latest.account)).map((email) => email.toLowerCase());
+  const blockable = !!sender && !inJunk && ![...blocked, ...own].includes(sender.toLowerCase());
   const bulk = useBulkActions();
   const setFlag = useSetFlag();
   const flagged = messages.filter((m) => m.summary.flags.flagged);
@@ -186,6 +219,9 @@ export function useMessageActions(conversation: Conversation) {
     archive: archive === latest.mailbox ? undefined : () => bulk.archive([conversation]),
     remove: () => bulk.remove([conversation]),
     toggleSeen: () => bulk.toggleSeen([conversation]),
+    inJunk,
+    spam: () => (inJunk ? bulk.notSpam : bulk.reportSpam)([conversation]),
+    block: sender && blockable ? () => bulk.block(conversation, sender) : undefined,
     toggleFlagged: () =>
       setFlag.mutate(
         flagged.length

@@ -379,13 +379,14 @@ function useBarActions(item: StoredItem, messages: StoredItem[]) {
       ),
     flagLabel: flags.flagged ? t('mail.actions.unflag') : t('mail.actions.flag'),
     seenLabel: flags.seen ? t('mail.actions.markUnread') : t('mail.actions.markRead'),
+    spamLabel: actions.inJunk ? t('mail.actions.notSpam') : t('mail.actions.spam'),
   };
 }
 
 function SystemToolbar({ item, messages }: { item: StoredItem; messages: StoredItem[] }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const { actions, flags, reply, move, print, flagLabel, seenLabel } = useBarActions(item, messages);
+  const { actions, flags, reply, move, print, flagLabel, seenLabel, spamLabel } = useBarActions(item, messages);
   return (
     <Stack.Toolbar>
       <Stack.Toolbar.Button
@@ -415,6 +416,16 @@ function SystemToolbar({ item, messages }: { item: StoredItem; messages: StoredI
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Menu inline>
+          <Stack.Toolbar.MenuAction icon={actions.inJunk ? 'tray.and.arrow.down' : 'xmark.bin'} onPress={actions.spam}>
+            {spamLabel}
+          </Stack.Toolbar.MenuAction>
+          {actions.block && (
+            <Stack.Toolbar.MenuAction icon="hand.raised" destructive onPress={actions.block}>
+              {t('mail.actions.block')}
+            </Stack.Toolbar.MenuAction>
+          )}
+        </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Menu inline>
           <Stack.Toolbar.MenuAction icon="printer" onPress={print}>
             {t('mail.print.action')}
           </Stack.Toolbar.MenuAction>
@@ -436,13 +447,14 @@ function ActionBar({ item, messages }: { item: StoredItem; messages: StoredItem[
   const { t } = useTranslation();
   const theme = useTheme();
   const [width, setWidth] = useState(0);
-  const { actions, flags, reply, move, print, flagLabel, seenLabel } = useBarActions(item, messages);
+  const { actions, flags, reply, move, print, flagLabel, seenLabel, spamLabel } = useBarActions(item, messages);
   const full = width >= FULL_BAR;
   useShortcuts({
     e: actions.archive,
     '#': actions.remove,
     s: actions.toggleFlagged,
     '*': actions.toggleFlagged,
+    '!': actions.spam,
     r: () => reply('reply'),
     a: () => reply('replyAll'),
     f: () => reply('forward'),
@@ -496,6 +508,26 @@ function ActionBar({ item, messages }: { item: StoredItem; messages: StoredItem[
               onPress={actions.toggleSeen}
             />
           </ShortcutTooltip>
+          <ShortcutTooltip label={spamLabel} shortcut="!">
+            <IconButton
+              icon={
+                actions.inJunk
+                  ? { ios: 'tray.and.arrow.down', android: 'move_to_inbox', web: 'move_to_inbox' }
+                  : { ios: 'xmark.bin', android: 'report', web: 'report' }
+              }
+              label={spamLabel}
+              onPress={actions.spam}
+            />
+          </ShortcutTooltip>
+          {actions.block && (
+            <ShortcutTooltip label={t('mail.actions.block')}>
+              <IconButton
+                icon={{ ios: 'hand.raised', android: 'block', web: 'block' }}
+                label={t('mail.actions.block')}
+                onPress={actions.block}
+              />
+            </ShortcutTooltip>
+          )}
           <ShortcutTooltip label={t('mail.print.action')}>
             <IconButton
               icon={{ ios: 'printer', android: 'print', web: 'print' }}
@@ -535,6 +567,17 @@ function ActionBar({ item, messages }: { item: StoredItem; messages: StoredItem[
                 icon: flags.seen ? 'envelope.badge' : 'envelope.open',
                 onPress: actions.toggleSeen,
               },
+            ],
+            [
+              {
+                key: 'spam',
+                title: spamLabel,
+                icon: actions.inJunk ? 'tray.and.arrow.down' : 'xmark.bin',
+                onPress: actions.spam,
+              },
+              ...(actions.block
+                ? [{ key: 'block', title: t('mail.actions.block'), icon: 'hand.raised', onPress: actions.block }]
+                : []),
             ],
             [{ key: 'print', title: t('mail.print.action'), icon: 'printer', onPress: print }],
           ]}

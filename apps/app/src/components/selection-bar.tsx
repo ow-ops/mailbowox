@@ -11,10 +11,10 @@ import { useBulkActions } from '@/mail/actions';
 import { seenChange, setMovingItems, stopSelecting } from '@/mail/selection';
 import type { Conversation } from '@/mail/refs';
 
-type Props = { selected: Conversation[]; inArchive: boolean };
+type Props = { selected: Conversation[]; inArchive: boolean; inJunk: boolean };
 
 // Replaces the tab bar while rows are being selected.
-export function SelectionBar({ selected, inArchive }: Props) {
+export function SelectionBar({ selected, inArchive, inJunk }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -73,6 +73,16 @@ export function SelectionBar({ selected, inArchive }: Props) {
         label={markRead ? t('mail.actions.read') : t('mail.actions.unread')}
         disabled={selected.length === 0}
         onPress={done(() => actions.toggleSeen(selected))}
+      />
+      <BarButton
+        icon={
+          inJunk
+            ? { ios: 'tray.and.arrow.down', android: 'move_to_inbox', web: 'move_to_inbox' }
+            : { ios: 'xmark.bin', android: 'report', web: 'report' }
+        }
+        label={inJunk ? t('mail.actions.notSpam') : t('mail.actions.spam')}
+        disabled={selected.length === 0}
+        onPress={done(() => (inJunk ? actions.notSpam : actions.reportSpam)(selected))}
       />
     </View>
   );

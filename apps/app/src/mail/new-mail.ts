@@ -6,6 +6,7 @@ import { accountConfig, getAccount, getAccounts } from '@/accounts/store';
 import type { MessageSummary } from '@/core';
 import { errorKind } from '@/core/errors';
 import { t } from '@/i18n';
+import { getPrefs } from '@/prefs/store';
 import { invoke } from '@/utils/desktop';
 import { readItem, removeItem, writeItem } from '@/utils/kv';
 
@@ -52,7 +53,7 @@ export function watchDesktopInboxes() {
       const renews = renewsAt(account.id);
       if (account.oauth && renews) renewals.push(renews);
     }
-    await invoke('watch_inboxes', { accounts });
+    await invoke('watch_inboxes', { accounts, blockedSenders: getPrefs().blockedSenders });
     if (renewals.length) {
       const due = Math.max(Math.min(...renewals) - Date.now(), RETRY);
       renewal = setTimeout(() => void watchDesktopInboxes(), due);

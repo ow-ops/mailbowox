@@ -19,6 +19,7 @@ export default function ShortcutsScreen() {
     [['u', t('mail.shortcuts.escape')], t('mail.shortcuts.back')],
     [['e'], t('mail.actions.archive')],
     [['#'], t('mail.actions.delete')],
+    [['!'], t('mail.actions.spam')],
     [['s', '*'], t('mail.shortcuts.flag')],
     [['r'], t('mail.actions.reply')],
     [['a'], t('mail.actions.replyAll')],

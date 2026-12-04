@@ -99,6 +99,7 @@ export function MessageRow({
     ...(actions.archive ? [{ name: 'archive', label: t('mail.actions.archive') }] : []),
     { name: 'remove', label: t('mail.actions.delete') },
     { name: 'move', label: t('mail.actions.move') },
+    { name: 'spam', label: actions.inJunk ? t('mail.actions.notSpam') : t('mail.actions.spam') },
   ];
   const move = () =>
     router.push({
@@ -107,7 +108,7 @@ export function MessageRow({
     });
   const href = { pathname: '/message', params: messageParams(item) } as const;
   const onAccessibilityAction = ({ nativeEvent }: AccessibilityActionEvent) =>
-    ({ ...actions, move })[nativeEvent.actionName as 'toggleSeen' | 'toggleFlagged' | 'archive' | 'remove' | 'move']?.();
+    ({ ...actions, move })[nativeEvent.actionName as 'toggleSeen' | 'toggleFlagged' | 'archive' | 'remove' | 'move' | 'spam']?.();
 
   const leading: SwipeAction = {
     icon: unread
@@ -263,6 +264,14 @@ export function MessageRow({
               <Link.MenuAction title={t('mail.actions.move')} icon="folder" onPress={move} />
               {actions.archive ? (
                 <Link.MenuAction title={t('mail.actions.archive')} icon="archivebox" onPress={actions.archive} />
+              ) : null}
+              <Link.MenuAction
+                title={actions.inJunk ? t('mail.actions.notSpam') : t('mail.actions.spam')}
+                icon={actions.inJunk ? 'tray.and.arrow.down' : 'xmark.bin'}
+                onPress={actions.spam}
+              />
+              {actions.block ? (
+                <Link.MenuAction title={t('mail.actions.block')} icon="hand.raised" destructive onPress={actions.block} />
               ) : null}
               <Link.MenuAction title={t('mail.actions.delete')} icon="trash" destructive onPress={actions.remove} />
               <Link.MenuAction title={t('mail.select.start')} icon="checkmark.circle" onPress={() => startSelecting(key)} />

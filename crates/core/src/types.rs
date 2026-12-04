@@ -345,6 +345,7 @@ pub struct SyncOutcome {
     pub truncated: bool,
     /// Unread messages new since the last sync; empty on the first sync and on a reset.
     pub arrived: Vec<MessageSummary>,
+    pub uid_validity: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

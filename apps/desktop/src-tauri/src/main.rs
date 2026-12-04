@@ -16,7 +16,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use batch::{Files, remove_database};
-use inbox::{Inboxes, Watched, content};
+use inbox::{Blocked, Inboxes, Watched, content};
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -33,13 +33,21 @@ fn db_batch(
     Ok(tauri::ipc::Response::new(files.answer(bytes)))
 }
 
-/// The app hands over every account it shows new mail for, each time that list changes.
+/// The app hands over every account it shows new mail for, and the senders it blocks, each time
+/// either changes.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri hands a command its state by value"
 )]
 #[tauri::command]
-fn watch_inboxes(app: AppHandle, inboxes: State<'_, Inboxes>, accounts: Vec<Watched>) {
+fn watch_inboxes(
+    app: AppHandle,
+    inboxes: State<'_, Inboxes>,
+    blocked: State<'_, Blocked>,
+    accounts: Vec<Watched>,
+    blocked_senders: Vec<String>,
+) {
+    blocked.set(&blocked_senders);
     inboxes.set(accounts, move |account: &str, message: &MessageSummary| {
         notify(&app, account, message);
     });
@@ -50,7 +58,7 @@ fn notify(app: &AppHandle, account: &str, message: &MessageSummary) {
     let focused = app
         .get_webview_window("main")
         .is_some_and(|window| window.is_focused().unwrap_or(false));
-    if focused {
+    if focused || app.state::<Blocked>().sent(message) {
         return;
     }
     let (title, body) = content(message);
@@ -163,6 +171,7 @@ fn main() {
         })
         .setup(|app| {
             app.manage(Inboxes::default());
+            app.manage(Blocked::default());
             tray(app)?;
             // A click on a notification opens the window on that account's inbox.
             let handle = app.handle().clone();

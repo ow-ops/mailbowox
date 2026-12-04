@@ -21,6 +21,7 @@ export default function SettingsTab() {
   const inboxCategories = usePref('inboxCategories');
   const contactPictures = usePref('contactPictures');
   const remoteSenders = usePref('remoteSenders');
+  const blockedSenders = usePref('blockedSenders');
   const { appearance, themes, selected } = useThemeState();
   const scheme = useScheme();
   const themeInUse = themes.find((theme) => theme.id === selected[scheme])?.name ?? t('settings.themes.default');
@@ -82,7 +83,7 @@ export default function SettingsTab() {
         {remoteContent === 'ask' && remoteSenders.length > 0 && (
           <Row
             title={t('settings.privacy.remoteSenders')}
-            value={t('settings.privacy.remoteSendersCount', { count: remoteSenders.length })}
+            value={t('settings.privacy.sendersCount', { count: remoteSenders.length })}
             chevron
             onPress={() => router.push('/remote-senders')}
           />
@@ -93,6 +94,14 @@ export default function SettingsTab() {
           value={contactPictures}
           onValueChange={(value) => setPref('contactPictures', value)}
         />
+        {blockedSenders.length > 0 && (
+          <Row
+            title={t('settings.privacy.blockedSenders')}
+            value={t('settings.privacy.sendersCount', { count: blockedSenders.length })}
+            chevron
+            onPress={() => router.push('/blocked-senders')}
+          />
+        )}
       </Section>
 
       <DevicesSection />

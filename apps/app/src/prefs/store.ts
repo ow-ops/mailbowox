@@ -12,6 +12,8 @@ export type Prefs = {
   remoteContent: (typeof PREF_OPTIONS.remoteContent)[number];
   // Lowercased addresses whose remote images load without asking.
   remoteSenders: string[];
+  // Lowercased addresses whose new mail goes to Junk.
+  blockedSenders: string[];
   conversations: boolean;
   inboxCategories: boolean;
   contactPictures: boolean;
@@ -31,6 +33,7 @@ export const prefsSchema = v.looseObject({
   relayToken: v.optional(v.string(), ''),
   accountColors: v.optional(v.record(v.string(), v.number()), {}),
   remoteSenders: v.optional(v.array(v.string()), []),
+  blockedSenders: v.optional(v.array(v.string()), []),
 });
 
 const PREF_DEFAULTS: Prefs = v.parse(prefsSchema, {});

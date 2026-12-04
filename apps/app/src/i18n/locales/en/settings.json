@@ -217,9 +217,12 @@
       "never": "Never load"
     },
     "remoteSenders": "Senders whose images always load",
-    "remoteSendersCount_one": "{{count}} sender",
-    "remoteSendersCount_other": "{{count}} senders",
+    "sendersCount_one": "{{count}} sender",
+    "sendersCount_other": "{{count}} senders",
     "remoteSendersHint": "Images from these senders load without asking. Choose one to go back to asking.",
+    "blockedSenders": "Blocked senders",
+    "blockedSendersHint": "New mail from these senders goes to Junk when the app syncs. A push notification can still show before that. Choose one to unblock it.",
+    "unblock": "Unblock",
     "stopLoading": "Stop loading automatically",
     "pictures": "Contact pictures",
     "picturesDetail": "Shows the picture a sender set on Gravatar, else their company's logo or website icon. Gravatar and those websites learn which addresses you look at."
