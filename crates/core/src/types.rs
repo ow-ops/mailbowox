@@ -183,6 +183,11 @@ pub struct MessageBody {
     /// Remote loads removed from `html` (images, backgrounds, style URLs); 0
     /// with `allow_remote`.
     pub blocked_remote: u32,
+    /// Who the tracking pixels removed from `html` reported to: a known
+    /// service's name, else the domain. Removed with `allow_remote` too, and
+    /// not counted in `blocked_remote`.
+    #[serde(default)]
+    pub trackers: Vec<String>,
     pub attachments: Vec<AttachmentInfo>,
     /// The `mailto:` and `https:` URLs of `List-Unsubscribe`, in its order.
     pub list_unsubscribe: Vec<String>,

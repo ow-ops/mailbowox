@@ -1,0 +1,472 @@
+# Open trackers by service, one URL pattern per line: service, a tab, then a
+# case-insensitive regular expression. From MailTrackerBlocker
+# (https://github.com/apparition47/MailTrackerBlocker), Source/MTBBlockedMessage.m
+# at 7463682a39af055a488539a3d0aa7898437b33f5, under the licence in trackers-LICENSE.
+1&1	simg.1und1.de
+1&1	oc.ionos.com/\?utm_rid=
+1&1	t.ionos.com/oms_p/
+365offers.trade	trk.365offers.trade
+3hands	mi.pbz.jp/
+4Cite	/\?sv_cid=
+ActiveCampaign	/lt.php\?
+ActiveCampaign	/Prod/link-tracker\?nl=
+Act-On	actonsoftware.com
+activecore	h-cast.jp/mail_open
+Acoustic	/open/log/
+Acoustic	mkt[0-9]+.com/open
+Acoustic	/eos/v1/[a-z0-9_]+
+ADAC	mailing.adac.de/tr/
+AdComplete	/banman.asp\?
+Adtriba	d.adtriba.com
+Adobe	/trk\?t=1&mid=
+Adobe	/r/\?id=[a-z0-9_]+,[a-z0-9_]+,1
+Adobe	demdex.net
+Adobe	t.info.adobesystems.com
+Adobe	toutapp.com
+Adobe	112.2o7.net
+Adobe	/ee/v1/open
+Adobe	postoffice.adobe.com/po-server/link/open
+AgileCRM	agle2.me/open
+Agoda	xml.agoda.com/EmailTracking/api/emailtracking/Open
+Air Miles	email.airmiles.ca/O
+Aislelabs	app.aislelabs.com/o/emailv3/emailv3onepixel.jsp
+Alaska Airlines	click.points-mail.com/open
+Alaska Airlines	sjv.io/i/
+Alaska Airlines	gqco.net/i/
+Alibaba	ae.mmstat.com/ae.edm.edm_open
+Alida	.png1
+All Nippon Airways	amc.ana.co.jp/bin/checker
+Amazon	sellercentral(-europe)?(-japan)?.amazon.+/nms/img/
+Amazon SES	.awstrack.me/I0/
+Amazon SES	aws-track-email-open
+Amazon SES	/gp/r.html
+Amazon SES	/gp/forum/email/tracking
+Amazon SES	amazonappservices.com/trk
+Amazon SES	amazonappservices.com/r/
+Amazon SES	awscloud.com/trk
+Amazon SES	/CI0/.+/.+=[0-9][0-9][0-9]
+Amobee	d.turn.com/r/
+Apo.com	info.apo.com/op/
+Apple	apple.com/report/2/its_mail_sf
+Apple	apple_email_link/spacer
+Appriver	appriver.com/e1t/o/
+Apptivo	apptivo.com
+Artegic	elaine-asp.de
+Asana	app.asana.com/-/open
+Ashby	app.ashbyhq.com/api/beacon/email-read/
+ASUSTeK	emditpison.asus.com
+Atlassian	i.trellomail.com/e/eo
+Atlassian	bitbucket.org/account/notifications/mark-read/
+AT&T	clicks.att.com/OCT/eTrac\?EMAIL_ID=
+AutoAlert	dealer.autoalert.com/email/tracking/open
+AutoAlert	fzlnk.com/AutoAlertEmailHandler.ashx
+Aurea	/1.gif
+Autopilot	autopilotmail[0-9]?.io
+AWeber	openrate.aweber.com
+Backpack Internet	app.bentonow.com/ahoy/messages/
+Backpack Internet	track.bentonow.com/tracking/emails/
+Bananatag	bl-1.com
+Bazaarvoice	bazaarvoice.com/a.gif
+Bison	clicks.bisonapp.com
+Bandsintown	px1.bandsintown.com
+beehiiv	/ss/o/[a-zA-Z0-9_.]+/[a-z0-9][a-z0-9][a-z0-9]/[a-zA-Z0-9_.-]+/ho.gif
+Benchmark Email	bmetrack.com/c/o
+Betrend	cl.am.md/\?
+Blackbaud	support.planetary.org/site/PixelServer
+Blackbaud	/smtp.mailopen\?id=
+Bloomreach	/e/[A-Za-z0-9_.-]+/open
+Blueshift.com	getblueshift.com/track
+British Airways	britishairways.com/cms/global/assets/images/global/email_images/structural/primary1px.gif
+Bombcom	bixel.io
+Boomerang	mailstat.us/tr
+Boots	boots.com/rts/open.aspx
+Boxbe	boxbe.com/stfopen
+Browserstack	browserstack.com/images/mail/track-open
+BuzzStream	tx.buzzstream.com
+Campaign Monitor	cmail[0-9][0-9]?.com/t/
+Campaign Monitor	createsend[0-9]+.com
+Campaigner	trk.cp20.com/open/
+CanaryMail	receipts.canarymail.io(:[0-9]+)?/track/
+Cheetah Digital	/rts/open.aspx\?tp=
+ChurnZero	t.churnzero.net/ss/o/
+CircleCI	email.circleci.com/o/
+Cirrus Insight	tracking.cirrusinsight.com
+Clarivate	/email/track\?a=
+CLICKBOTPROTECTION	inthemoon.com/r2.php
+ClickMeter	pixel.watch/
+Clio	app.clio.com/tracking_pixel
+Close	close.io/email_opened
+Close	close.com/email_opened
+Close	dripemail2
+cloudHQ	cloudhq.io/mail_track
+cloudHQ	cloudhq-mkt[0-9].net/mail_track
+Coda	coda.io/logging/ping
+CommissionSoup	cstrk.net/imp.aspx\?l=
+ConneQuityMailer	connequitymailer.com/open/
+Conrad	aktuell.conrad.de/g.html
+Constant Contact	rs6.net/on.jsp
+ContactMonkey	contactmonkey.com/api/v1/tracker
+Copernica	/image/[0-9][0-9][0-9][0-9]/[a-z0-9_]+/image.gif\?cdmiv=
+Copernica	/images/pixel2.gif\?pomiv=
+ConvertKit	convertkit-mail.com/o/
+ConvertKit	open.convertkit-mail2.com/
+Copper	prosperworks.com/tp/t
+Cordial	/o/p/[0-9][0-9][0-9][0-9]:
+Cprpt	/o.aspx\?t=
+Creditmantri.com	mailer.creditmantri.com/t/
+Critical Impact	portal.criticalimpact.com/c2/
+Cuenote	cuenote.jp/c/
+Curumeru	crmf.jp
+Customer.io	customeriomail.com/e/o
+Customer.io	track.customer.io/e/o
+Customer.io	/e/o/.+
+CustomerRings	c-rings.net/Mail/Gif/
+Cyberimpact	app.cyberimpact.com/footer-image
+Data Axle	ympxl.com/log.gif
+dataX	openedlog.bdash-cloud.com/opened
+dataX	openedlog.smart-bdash.com/opened
+Dating Profits	click.xnxxinc.com/campaign/track-email/
+Deployteq	click.centraalbeheer.nl
+Deployteq	e.wehkamp.nl
+Deployteq	e.bax-shop.nl
+DidTheyReadIt	xpostmail.com
+Discord	discord.com/api/science/
+Disney	clk.messaging.go.com/c/[0-9][0-9]/bcasts/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]/view
+DocuMatix	enews.itcu.org/op\?m=
+Doorkeeper	r.doorkeeper.jp/.+.png
+DotDigital	trackedlink.net
+DotDigital	dmtrk.net
+DotDigital	email.syntricate.com.au
+Driftem	driftem.com/ltrack
+Drop	pixel.massdrop.com/open/pixel.gif
+Dropbox	dropbox.com/l/
+Dyson	tracking.dyson.com/t/
+eBay	ebayadservices.com/marketingtracking/v1/impression
+Ebsta	console.ebsta.com
+Ebsta	ebsta.gif
+Ebsta	ebsta.com/r/
+EdgeSuite	epidm.edgesuite.net
+eGain	notify.egain.cloud/egain/notify/
+Email on Acid	eoapxl.com
+EmailTracker.website	my-email-signature.link
+Emarsys	/mo/.+.gif
+Emarsys	emarsys.com/e2t/o/
+EmberPoint	rec.mpse.jp
+EmberPoint	/open.html\?cnid=
+Envoke	envoke.com/o/
+Epic Games	accts.epicgames.com/O/
+Epsilon	login.dotomi.com/ucm/UCMController
+Epsilon	/O/[a-z0-9_]+/[a-z0-9_]+
+Epsilon	ind.dell.com
+Escalent	email-analytics.morpace.com
+eSputnik	esputnik.com/repository/applications/commons/hidden.png
+Etransmail	ftrans03.com/linktrack/
+EventBrite	eventbrite.com/emails/action
+EventsInYourArea	eventsinyourarea.com/track/
+EveryAction	click.everyaction.com/j/
+Evite	pippio.com/api/sync
+Evite	nli.evite.com/imp
+ezyVet	ezyvet.com/email_open_log.php
+Fastic	/e/eo\?_t=
+Flatastic	api.flatastic-app.com/index.php/img
+Flipkart	flipkart.com/t/open
+ForMirror	formirror.com/open/
+FreeLancer	freelancer.com/1px.gif
+FreshMail	mail..+.pl/o/
+FrontApp	app.frontapp.com
+FrontApp	web.frontapp.com/api
+GearBest	appinthestore.com/marketing/mail-user-deal/open
+Gem	zen.sr/o
+GetBase	getbase.com/e1t/o/
+GetNotify	email81.com/case
+GetResponse	/open.html\?x=
+GitHub	github.com/notifications/beacon/
+G-Lock Analytics	fssdev.com/t/\?[po]
+Gmass	ec2-52-26-194-35.us-west-2.compute.amazonaws.com
+Gmass	link.gmreg[0-9].net
+Gmass	gmreg[0-9].net
+Gmass	gmtrack.net
+Gmelius	gml.email
+GoDaddy	email.cloud.secureclick.net/view\?
+gogcli	gog-email-tracker-
+Google	ad.doubleclick.net/ddm/ad
+Google	google-analytics.com/collect
+Google	google.com/appserve/mkt/img/
+Google	notifications.google.com/g/img/
+Google	youtube.com/gen_204
+Google	notifications.googleapis.com/email/t
+Google	youtube.com/attribution_link
+Grammarly	grammarly.com/open
+Granicus	govdelivery.com(:[0-9]+)?/track
+Granicus	links.ssa.gov/track
+GreenMail	greenmail.co.in
+Groupon	groupon.com/analytic/track.gif\?
+GrowthDot	growthdot.com/api/mail-tracking
+Higher Logic	informz.net/z/[a-z0-9_]+/image.gif
+Hiretual	api.hiretual.com/webhooks/tracking/open/
+Homeaway	trk.homeaway.com
+HubSpot	t.hubspotemail
+HubSpot	t.hubspotfree
+HubSpot	t.signaux
+HubSpot	t.senal
+HubSpot	t.signale
+HubSpot	t.sidekickopen
+HubSpot	t.sigopn
+HubSpot	t.hsmsdd
+HubSpot	t.strk[0-9][0-9].email
+HubSpot	track.getsidekick.com
+HubSpot	/e2t/o/
+HubSpot	/e2t/c/
+HubSpot	/e2t/to/
+HubSpot	hubspotlinks.com/[bc]to/
+HubSpot	/e3t/[bc]to/
+Hunter.io	mltrk.io/pixel
+Hyper Hyper	hyperhub.com.au/newhub/api/email/track
+iContact	click.icptrack.com/icp
+Indeed	subscriptions.indeed.com/imgping
+Inflection	tracking.inflection.io
+Infobip	/tracking/1/open/
+Infusion Software	infusionsoft.com/app/emailOpened
+Infusion Software	keap-link[0-9][0-9][0-9].com/v2/render/
+Integral Ad Science	pixel.adsafeprotected.com
+Intercom	via.intercom.io/o
+Intercom	intercom-mail.+.com/(via/)?[oq]
+Intuit	list-manage.com/track/open.php
+Intuit	us[0-9]+.mailchimp.com/mctx/opens
+Intuit	/track/open.php\?u=
+Inxmail	/d/d.gif\?
+Is-tracking-pixel-api-prod.appspot.com	is-tracking-pixel-api-prod.appspot.com
+Iterable	/s/eo/[a-zA-Z0-9_-]+/[a-zA-Z0-9]+/[0-9][0-9]
+Japan Railway	expy.jp/c/
+Jeeng	/stripe/image\?cs_
+LaunchBit	launchbit.com/taz-pixel
+Lidl	servicemails.lidl.de/d/d.gif
+LinkedIn	linkedin.com/emimp/
+LinkedIn	help.linkedin.com/rd/
+Litmus	emltrk.com
+Liveclicker	em.realtime.email/service/rte\?kind=duration
+LiveIntent	/imp\?s=[0-9][0-9][0-9][0-9][0-9][0-9]
+Locaweb	.br/accounts/[0-9][0-9][0-9][0-9]/messages/[0-9][0-9][0-9]/openings/[0-9][0-9][0-9][0-9][0-9]\?envelope_id=
+LogDNA	ping.answerbook.com
+Keychron	keychron.com/_t/open/
+Klaviyo	trk.klaviyomail.com
+Klaviyo	ctrk.klclick[123]?.com/o/
+Magento	magento.com/trk
+Magento	go.rjmetrics.com
+Mailbird	tracking.getmailbird.com/OpenTrackingPixel/
+Mailbutler	bowtie.mailbutler.io/tracking/hit/
+Mailcampaigns	interface.mailcampaigns.nl/v[0-9]/t/
+Mailcastr	mailcastr.com/image/
+MailCoral	mailcoral.com/open
+MailerLite	/link/o/
+MailerLite	clicks.mlsend.com
+Mailgun	/o/eJ
+MailInifinity	mailinifinity.com/ptrack
+Mailjet	/oo/[a-z0-9]+/[a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9]/e.gif
+Mailshake	w1.mslai.net/prod/open/
+Mailshake	w1.msstnu.com/prod/open/
+Mailspring	getmailspring.com/open
+Mailspring	img.secureserver.net/bbimage.aspx
+MailTag	mailtag.io/email-event
+MailTrack	mailtrack.io/trace
+MailTrack	mltrk.io/pixel
+Mailzter	mailzter.in/ltrack
+Mapp	/tr/p.gif\?
+Mapp	enews.zdnet.com/imagelibrary/
+Maropost	/a/[0-9][0-9][0-9][0-9]/open/[0-9][0-9][0-9][0-9]/[0-9][0-9][0-9][0-9][0-9][0-9][0-9]?/
+MDirector	track.mdrctr.com/track/open/key/
+Medallia	survey[0-9]?.medallia.+/\?[a-z0-9_]+&invite-opened=yes
+Mercari	bmo.mercari.jp
+MessageGears	/o/4/eyJhaSI6
+Meta	facebook.com/aymt/aa/
+Meta	facebook.com/r/v/
+Meta	facebook.com/email_open_log_pic.php
+Meta	facebookdevelopers.com/trk
+Meta	fb.com/trk
+MetaData	metadata.io/e1t/o/
+Microsoft	svc.dynamics.com/t/i/
+Microsoft	mucp.api.account.microsoft.com
+Microsoft	gridinbound.blob.core.windows.net
+Microsoft	dist.nam.formspro.microsoft.com/api/invite/outbound/
+MixMax	email.mixmax.com
+MixMax	track.mixmax.com
+MixMax	mixmax.com/api/track/
+Mixpanel	api.mixpanel.com/tr
+Moneyforward	tm.moneyforward.com/I/
+Movable Ink	/p/[cu]p/.+/o.gif
+Mumara	/campaign/track-email/[0-9][0-9][0-9][0-9][0-9][0-9]__[0-9][0-9][0-9]__[0-9][0-9][0-9][0-9][0-9][0-9][0-9]__[0-9][0-9][0-9]
+MyEmma	e2ma.net/track
+MyEmma	t.e2ma.net
+Nation Builder	nationbuilder.com/r/o
+NeteCart	netecart.com/ltrack
+Netflix	beaconimages.netflix.net/img/
+NetHunt	nethunt.com/api/v1/track/email/
+Neustar	/emailprefs/images/[a-z0-9_]+/[0-9]+/
+Newegg	newegg.com/mr/.+.gif
+NewtonHQ	tr.cloudmagic.com
+NTT	club-ntt-west.com/cn-w/cmn/img/1.png
+Omnisend	/transactional/track/.+\?signature=
+Ongage	/\?x[ou]l=.+&(amp;)?eih=
+OpenBracket	openbracket.co/track
+OpenWork	openwork.jp/log_mail_open_com
+Opicle	track.opicle.com
+Optimove	/ss/o/[a-zA-Z0-9_.-]+/[a-z0-9][a-z0-9][a-z0-9]/[a-zA-Z0-9_]+/ho.gif
+Oracle	tags.bluekai.com/site
+Oracle	en25.com/e/
+Oracle	dynect.net/trk.php
+Oracle	lifelock.custhelp.com/rd/
+Oracle	bm5150.com/t/
+Oracle	bm23.com/t/
+Oracle	/t/o\?
+Oracle	/pub/as\?_ri_=
+Oracle	/e/FooterImages/FooterImage
+OutMaster	outmaster.co/mailer/index.php/campaigns/
+Outreach	app.outreach.io
+Outreach	outrch.com/api/mailings/opened
+Outreach	getoutreach.com/api/mailings/opened
+Outreach	a.science-recruiting.com/api/mailings/opened
+pafin	mail.cryptact.com/ty/v/
+Paved	vpdae.com/open/[0-9][0-9][0-9][0-9].gif
+PayBack	email.payback.in/a/
+PayBack	mail.payback.in/tr/
+PayPal	paypal-communication.com/O/
+PayPal	t.paypal.com/ts\?
+Paystone	link.datacandy.com/i/
+Paytm	trk.paytmemail.com
+Peach Aviation	mlapp.flypeach.com/mail/prod/receipt/read.php\?id=
+Peach Aviation	mag.flypeach.com/c/
+Pepipost	[A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z]\?id=
+PersistIQ	infinite-stream-5194.herokuapp.com/pixel
+phpList	/ut.php\?u=
+PipeDrive	api.nylas.com/open
+Playdom	playdom.com/g
+Plusgrade	upgrade.plusgrade.com/offer/
+Polymail	polymail.io/v2/z/
+Polymail	share.polymail.io
+Postmark	pstmrk.it
+Press Ganey	email.patients.pgsurveying.com
+ProlificMail	prolificmail.com/ltrack
+Qualtrics	/WRQualtricsContacts/Watermark.php
+Qualtrics	survey.satrixresearch.com/subscription/watermark.gif
+Quora	quora.com/qemail/mark_read
+Rabobank	mail.rabobank.nl/public/o/
+Rakuten	img.travel.rakuten.co.jp/share/mail/img/open/
+Rakuten	r.rakuten.co.jp
+Rakuten	cl.rakuten-bank.co.jp/rw/beacon_
+Rakuten	cmb.rakuten-sec.co.jp/bin/checker
+ReachMail	/open/.+/image.gif
+ReplyCal	replycal.com/home/index/\?token
+ReplyMsg	replymsg.com
+Responder.co.il	opens.responder.co.il
+Rewe	epost.rewe.de/action/view/
+Rocketbolt	email.rocketbolt.com/o/
+Rule	app.rule.io/track/image
+Sailthru	sailthru.com/trk
+Sailthru	/img/[a-z0-9_.]+/[a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_].gif
+Salesforce	salesforceiq.com/t.png
+Salesforce	beacon.krxd.net
+Salesforce	app.relateiq.com/t.png
+Salesforce	nova.collect.igodigital.com
+Salesforce	/open.aspx\?
+Salesforce	pixel.inbox.exacttarget.com/pixel.gif
+Salesforce	welcome.michaelcassel.com/r/.+/open/1
+Salesforce	pardot.com/r/
+SalesHandy	saleshandy.com/web/email/countopened
+SalesLoft	salesloft.com/email_trackers
+Selligent	/optiext/optiextension.dll
+Selligent	strongview.com/t
+Selligent	emsecure.net
+Selligent	selligent.com
+Selligent	slgnt.eu
+Selligent	slgnt.us
+Sendinblue	sendibtd.com
+Sendinblue	sendibw.com/track/
+Sendinblue	amxe.net
+Sendinblue	/[a-z][a-z]/op/
+SendGrid	sendgrid.net/wf/open
+SendGrid	sendgrid.net/trk
+SendGrid	sendgrid.net/mpss/o
+SendGrid	sendgrid.net/ss/o
+SendGrid	sendgrid.com/wf/open
+SendGrid	sendgrid.com/trk
+SendGrid	sendgrid.com/mpss/o
+SendGrid	sendgrid.com/ss/o
+SendGrid	/wf/open\?upn=
+SendPulse	stat-pulse.com
+Sendy	/t/[a-zA-Z0-9_]+/[a-zA-Z0-9_]
+Shopify	/tools/emails/open/
+Signal	signl.live/tracker
+Smore	smore.com/app/reporting/pixel/
+Snov.io	/track/open/v2-
+SparkPost	sparkpostmail2.com
+SparkPost	/q/.+~~/
+Splio	trk-2.net/ouv
+Sprinklr	tracking-prod.sprinklr.com
+Staples	/ctt/mktOpen\?
+Steam	store.steampowered.com/emi/
+Step Coupon	step-coupon.com/review_mail_read_status.html
+Streak	mailfoogae.appspot.com
+SMTP.com	track.smtpsendmail.com/[0-9][0-9][0-9][0-9][0-9][0-9]?[0-9]?/o
+Squarespace	engage.squarespace-mail.com/v2/a.gif
+Substack	substack.com/o/
+Superhuman	r.superhuman.com
+Taguchi	taguchimail.com/i/app
+TataDocomoBusiness	tatadocomobusiness.com/rts/
+Techgig	tj_mailer_opened_count_all.php
+Telstra	tapi.telstra.com/presentation/v1/notification-mngmt/delivery-status-tracker
+The Atlantic	data-cdn.theatlantic.com/email.gif
+The Chronicle of Higher Education	d2uowlhdj52lqx.cloudfront.net/emailbeacon.png
+TheTopInbox	thetopinbox.com/track/
+The Washington Post	palomaimages.washingtonpost.com/pr2/.+-beacon-[0-9]-[0-9]-[0-9][0-9]?-[0-9]
+The Washington Post	s2.washingtonpost.com/beacon/
+Thunderhead	na5.thunderhead.com
+Tinyletter	tinyletterapp.com
+ToutApp	go.toutapp.com
+Track	trackapp.io/[br]/
+Track	trackapp.io/static/img/track.gif
+Traverse	/v1/.+/[0-9].gif\?emailMd5Lower=
+Traverse	getpic.php\?l=
+Tripolis	/public/o/.+/t.gif
+Trustyou	analytics.trustyou.com/surveys/api/mailing/events/invitation/opened
+Twilio	api.segment.io/v1/pixel/track
+Twitch	spade.twitch.tv/track
+Twitter	twitter.com/scribe/ibis
+UNiDAYS	links[0-9]?.m.myunidays.com
+Unsplash	email.unsplash.com/o/
+Upland PostUp	efeedbacktrk.com
+US Bancorp	post-images.com/amy/open.action
+User.com	.user.com/emails/open/
+Validity	.returnpath.net/pixel.gif
+Varibase	e.varibase.com/mail/MOS
+Vcommission	tracking.vcommission.com
+Verizon	verizon.com/econtact/ecrm/EmailTracking.serv
+VinSolutions	vinlens.com/email.ashx\?c=
+Vinted	vinted.[a-z][a-z]/crm/email_track\?crm_email_id=
+VoIP.ms	voip.ms/email.php\?id=
+Vtiger	od2.vtiger.com/shorturl.php
+Walmart	w-mt.co/g/rptrcks/comm-smart-app/services/tracking/openTracker
+WhatCounts	/t\?c=[0-9][0-9][0-9][0-9]&r=[0-9][0-9][0-9][0-9]&l=[0-9][0-9][0-9]?&t=[0-9][0-9]&e=
+We Are Web	tracking.weareweb.in/index.php/campaigns/
+Webtrekk	webtrekk.net
+Windscribe	windscribe.com/pixel
+WildApricot	wildapricot.com/o/
+WildApricot	wildapricot.org/emailtracker
+WildApricot	/EmailTracker/EmailTracker.ashx
+Wise	links.transferwise.com/track/
+Wise	api.transferwise.com
+Wish	wish.com/email-beacon.png
+Wix	shoutout.wix.com
+WordPress	pixel.wp.com/t.gif
+Yahoo!	a.analytics.yahoo.com/p.pl
+Yahoo! Japan	dsb.yahoo.co.jp/api/v1/clear.gif
+YAMM	yamm-track.appspot
+Yardi	/t/teo\?ref=
+Yesware	yesware.com/trk
+Yesware	yesware.com/t/
+Yesware	t.yesware.com
+Zendesk	futuresimple.com/api/v1/sprite.png
+Zeta Global	e.newsletters.cnn.com/open/
+Zeta Global	e.email.consumerreports.org/open/
+Zoho	maillist-manage.com/clicks/
+Zoho	/open.gif
+Zoho	sender[0-9].zohoinsights-crm.com/ocimage/

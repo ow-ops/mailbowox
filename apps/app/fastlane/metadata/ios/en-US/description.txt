@@ -5,7 +5,7 @@ Mail
 - Conversations, search, flags, archive, move and delete with undo.
 - Report spam, block a sender, and rename or delete your folders.
 - Write, reply and forward with attachments, and send from the aliases you add.
-- Remote images stay blocked until you allow them, and the HTML of a message is cleaned before it is shown.
+- Remote images stay blocked until you allow them, tracking pixels are removed even then, and the HTML of a message is cleaned before it is shown.
 
 Contacts
 - Address books from your provider.

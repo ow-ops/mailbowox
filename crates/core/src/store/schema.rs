@@ -195,6 +195,10 @@ const MIGRATIONS: &[&[&str]] = &[
         // Cached bodies hid images marked inline that no HTML showed.
         "DELETE FROM bodies",
     ],
+    &[
+        // Bodies cached with remote images allowed still loaded tracking pixels.
+        "DELETE FROM bodies WHERE remote = 1",
+    ],
 ];
 
 pub(super) async fn migrate(exec: &Exec) -> Result<(), CoreError> {

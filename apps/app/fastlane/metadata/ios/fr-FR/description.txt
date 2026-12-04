@@ -5,7 +5,7 @@ Mail
 - Conversations, recherche, marqueurs, archivage, déplacement et suppression avec annulation.
 - Signalez un spam, bloquez un expéditeur, renommez ou supprimez vos dossiers.
 - Écrivez, répondez et transférez avec des pièces jointes, et envoyez depuis les alias que vous ajoutez.
-- Les images distantes restent bloquées tant que vous ne les autorisez pas, et le HTML d’un message est nettoyé avant l’affichage.
+- Les images distantes restent bloquées tant que vous ne les autorisez pas, les pisteurs sont supprimés même alors, et le HTML d’un message est nettoyé avant l’affichage.
 
 Contacts
 - Les carnets d’adresses de votre fournisseur.

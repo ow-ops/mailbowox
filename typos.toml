@@ -9,6 +9,8 @@ extend-exclude = [
   # French copy trips the English dictionary.
   "apps/app/src/i18n/locales/fr/",
   "apps/app/fastlane/metadata/*/fr-FR/",
+  # Company names in the vendored tracker list.
+  "crates/core/data/trackers.tsv",
 ]
 
 [default.extend-words]

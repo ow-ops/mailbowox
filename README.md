@@ -68,3 +68,5 @@ How the code is laid out, how to build it and how to run the checks: [CONTRIBUTI
 ## License
 
 [MIT](LICENSE)
+
+The list of known tracking services comes from [MailTrackerBlocker](https://github.com/apparition47/MailTrackerBlocker), under the [BSD 3-Clause License](crates/core/data/trackers-LICENSE).

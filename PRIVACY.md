@@ -23,7 +23,7 @@ Two opt-in features use our gateway:
 
 - **Adding an account:** your address's domain goes to Cloudflare and to Thunderbird's provider list, and your address to your domain's own settings server if it has one.
 - **Contact pictures** (on by default; Settings, Privacy turns them off): Gravatar learns which addresses you look at, and for company addresses Cloudflare and the company's website learn the domain. They never see your messages.
-- **Remote images** stay blocked until you allow them.
+- **Remote images** stay blocked until you allow them. Tracking pixels are removed even then: images too small to see or hidden, and images from known tracking services. The message says which service or domain they reported to.
 - **Crash reports** (off by default) go to Sentry. Addresses, links and passwords are removed first, but an error from a mail server can still quote part of a message, such as its subject.
 
 ## Google user data

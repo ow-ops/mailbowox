@@ -239,6 +239,18 @@ function Reader({ item, messages, subject, older, newer, onLoaded, preview, scre
           )}
         </View>
       )}
+      {!!body.data?.trackers.length && (
+        <View style={styles.remote}>
+          <SymbolView
+            name={{ ios: 'shield.lefthalf.filled', android: 'shield', web: 'shield' }}
+            size={16}
+            tintColor={theme.muted}
+          />
+          <ThemedText type="meta" style={styles.grow}>
+            {t('mail.reader.trackers', { count: body.data.trackers.length, list: body.data.trackers.join(', ') })}
+          </ThemedText>
+        </View>
+      )}
       {loaded && !always && sender && (
         <View style={styles.remote}>
           <SymbolView name={{ ios: 'eye', android: 'visibility', web: 'visibility' }} size={16} tintColor={theme.muted} />

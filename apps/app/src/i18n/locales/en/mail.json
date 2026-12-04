@@ -98,6 +98,8 @@
     "remoteBlocked_other": "{{count}} remote images blocked, so {{name}} can't tell you opened this.",
     "remoteNever_one": "{{count}} remote image blocked.",
     "remoteNever_other": "{{count}} remote images blocked.",
+    "trackers_one": "Removed a tracker from {{list}}.",
+    "trackers_other": "Removed trackers from {{list}}.",
     "theSender": "the sender",
     "loadRemote": "Load images",
     "remoteLoaded": "Images loaded, so {{name}} can tell you opened this.",

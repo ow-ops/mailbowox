@@ -30,6 +30,7 @@ const body = (fields: { html?: string; text?: string }) => ({
   uid: 1,
   hasRemoteContent: false,
   blockedRemote: 0,
+  trackers: [],
   attachments: [],
   listUnsubscribe: [],
   listUnsubscribeOneClick: false,

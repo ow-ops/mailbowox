@@ -133,6 +133,7 @@ fn body(text: &str) -> MessageBody {
         text: Some(text.to_owned()),
         has_remote_content: false,
         blocked_remote: 0,
+        trackers: Vec::new(),
         attachments: Vec::new(),
         list_unsubscribe: Vec::new(),
         list_unsubscribe_one_click: false,

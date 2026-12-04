@@ -98,6 +98,8 @@
     "remoteBlocked_other": "{{count}} images distantes bloquées : {{name}} ne peut pas savoir que vous avez ouvert ce message.",
     "remoteNever_one": "{{count}} image distante bloquée.",
     "remoteNever_other": "{{count}} images distantes bloquées.",
+    "trackers_one": "Pisteur de {{list}} supprimé.",
+    "trackers_other": "Pisteurs de {{list}} supprimés.",
     "theSender": "l’expéditeur",
     "loadRemote": "Charger les images",
     "remoteLoaded": "Images chargées : {{name}} peut savoir que vous avez ouvert ce message.",

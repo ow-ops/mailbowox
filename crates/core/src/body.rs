@@ -31,6 +31,9 @@ pub(crate) fn message_body(
         text: root.body_text(0).map(Into::into),
         has_remote_content: html.as_ref().is_some_and(|html| html.has_remote_content),
         blocked_remote: html.as_ref().map_or(0, |html| html.blocked_remote),
+        trackers: html
+            .as_ref()
+            .map_or_else(Vec::new, |html| html.trackers.clone()),
         html: html.map(|html| html.html),
         attachments,
         list_unsubscribe: root.headers().list_unsubscribe().map_or_default(|urls| {
