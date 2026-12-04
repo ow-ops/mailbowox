@@ -36,6 +36,13 @@
       "groupSlug": "all-non-major"
     },
     {
+      "description": "Held to the version another dependency links against",
+      "matchDatasources": ["crate"],
+      "matchPackageNames": ["uniffi", "sqlite-wasm-rs", "getrandom", "metrics"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
       "description": "No breaking '!' on major updates; a dep/CI bump must not force a product major",
       "matchUpdateTypes": ["major"],
       "commitMessagePrefix": "{{semanticCommitType}}({{semanticCommitScope}}):"
