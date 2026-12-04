@@ -148,6 +148,7 @@ jobs:
       - run: pnpm run lint
       - run: pnpm test
       - run: pnpm dlx knip@6.46.1
+      - run: node scripts/licenses.mjs --check
       - run: pnpm audit --prod --audit-level high
 
   web:

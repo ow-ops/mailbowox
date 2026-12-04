@@ -1,12 +1,29 @@
 // Writes src/licenses.json, the open-source licences of what the app ships, for Settings. Run after changing
-// dependencies: `pnpm licenses:update`.
+// dependencies: `pnpm licenses:update`. With --check, only tells whether the lockfiles changed since.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const root = new URL('../../..', import.meta.url).pathname;
 const app = new URL('..', import.meta.url).pathname;
+const output = join(app, 'src/licenses.json');
+
+const hash = createHash('sha256');
+for (const lockfile of ['Cargo.lock', 'apps/desktop/src-tauri/Cargo.lock', 'pnpm-lock.yaml']) {
+  hash.update(readFileSync(join(root, lockfile)));
+}
+const lockfiles = hash.digest('hex');
+
+if (process.argv.includes('--check')) {
+  if (JSON.parse(readFileSync(output, 'utf8')).lockfiles !== lockfiles) {
+    console.error('Dependencies changed since src/licenses.json was written: run `pnpm licenses:update` in apps/app.');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CI: '1' } });
 
@@ -101,5 +118,5 @@ const packages = [...unique.values()]
     return { ...rest, text: textIndex.get(text) };
   });
 
-writeFileSync(join(app, 'src/licenses.json'), `${JSON.stringify({ packages, texts })}\n`);
+writeFileSync(output, `${JSON.stringify({ lockfiles, packages, texts })}\n`);
 console.log(`${packages.length} packages, ${texts.length} texts`);
