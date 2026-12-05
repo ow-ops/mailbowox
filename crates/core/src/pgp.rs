@@ -55,50 +55,19 @@ impl Keys {
         !self.secret.is_empty()
     }
 
-    /// The account's key as Autocrypt sends it, binary: the primary key, the
-    /// user ID naming `address` (else the first) and a subkey that takes
-    /// encrypted mail, each with its newest signature. `None` without such a
-    /// subkey.
+    /// The account's key as its `Autocrypt` header sends it.
     pub(crate) fn autocrypt_key(&self, address: &str) -> Option<Vec<u8>> {
-        let key = self.own.first()?;
+        minimal(self.own.first()?, address)
+    }
+
+    /// The first key `recipients` encrypts to for `address`, as an
+    /// `Autocrypt-Gossip` header sends it.
+    pub(crate) fn gossip_key(&self, address: &str) -> Option<Vec<u8>> {
         let address = address.to_lowercase();
-        let users = &key.details.users;
-        let user = users
-            .iter()
-            .find(|user| user.id.as_str().and_then(email).as_ref() == Some(&address))
-            .or_else(|| users.first())?;
-        let subkey = key.public_subkeys.iter().find(|subkey| {
-            subkey
-                .signatures
-                .iter()
-                .any(|sig| takes_mail(&sig.key_flags()))
-        })?;
-        let newest = |signatures: &[Signature]| {
-            signatures
-                .iter()
-                .max_by_key(|sig| sig.created())
-                .cloned()
-                .into_iter()
-                .collect()
-        };
-        SignedPublicKey {
-            primary_key: key.primary_key.clone(),
-            details: SignedKeyDetails::new(
-                Vec::new(),
-                Vec::new(),
-                vec![SignedUser {
-                    id: user.id.clone(),
-                    signatures: newest(&user.signatures),
-                }],
-                Vec::new(),
-            ),
-            public_subkeys: vec![SignedPublicSubKey {
-                key: subkey.key.clone(),
-                signatures: newest(&subkey.signatures),
-            }],
-        }
-        .to_bytes()
-        .ok()
+        let key = self
+            .known()
+            .find(|key| emails(key).any(|named| named == address))?;
+        minimal(key, &address)
     }
 
     /// Others' keys, then the account's own, which sign what it sent and
@@ -127,6 +96,50 @@ impl Keys {
         }
         Ok(found)
     }
+}
+
+/// `key` as Autocrypt sends it, binary: the primary key, the user ID naming
+/// `address` (else the first) and a subkey that takes encrypted mail, each
+/// with its newest signature. `None` without such a subkey.
+fn minimal(key: &SignedPublicKey, address: &str) -> Option<Vec<u8>> {
+    let address = address.to_lowercase();
+    let users = &key.details.users;
+    let user = users
+        .iter()
+        .find(|user| user.id.as_str().and_then(email).as_ref() == Some(&address))
+        .or_else(|| users.first())?;
+    let subkey = key.public_subkeys.iter().find(|subkey| {
+        subkey
+            .signatures
+            .iter()
+            .any(|sig| takes_mail(&sig.key_flags()))
+    })?;
+    let newest = |signatures: &[Signature]| {
+        signatures
+            .iter()
+            .max_by_key(|sig| sig.created())
+            .cloned()
+            .into_iter()
+            .collect()
+    };
+    SignedPublicKey {
+        primary_key: key.primary_key.clone(),
+        details: SignedKeyDetails::new(
+            Vec::new(),
+            Vec::new(),
+            vec![SignedUser {
+                id: user.id.clone(),
+                signatures: newest(&user.signatures),
+            }],
+            Vec::new(),
+        ),
+        public_subkeys: vec![SignedPublicSubKey {
+            key: subkey.key.clone(),
+            signatures: newest(&subkey.signatures),
+        }],
+    }
+    .to_bytes()
+    .ok()
 }
 
 /// A new key for `user_id` (`Name <address>`): Ed25519 to certify and sign,

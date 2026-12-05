@@ -149,6 +149,13 @@ pub enum PreferEncrypt {
     Mutual,
 }
 
+/// A recipient's key, armored, as another recipient's mail gave it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Gossip {
+    pub address: String,
+    pub armored: String,
+}
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize,
 )]
@@ -231,6 +238,10 @@ pub struct MessageBody {
     pub encryption: Encryption,
     #[serde(default)]
     pub signature: Option<SignatureCheck>,
+    /// What the encrypted payload's `Autocrypt-Gossip` headers give of the
+    /// recipients' keys: learned when the body is fetched, not kept with it.
+    #[serde(skip)]
+    pub gossip: Vec<Gossip>,
 }
 
 #[derive(

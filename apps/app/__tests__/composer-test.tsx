@@ -160,7 +160,7 @@ describe('composer', () => {
     expect(screen.queryByText(/Encrypted to every recipient/)).toBeNull();
   });
 
-  it('warns when a key came from older mail', async () => {
+  it('warns when a key came from older mail or another sender', async () => {
     mockOwnKeys.push({ armored: PGP, fingerprint: 'OWN', emails: ['me@example.org'] });
     mockReachable.push('bob@example.org');
     mockRecommendation = 'discourage';
@@ -168,7 +168,7 @@ describe('composer', () => {
     await renderWithQueries(<Composer sender={sender} recipient={{ email: 'bob@example.org' }} />);
     await user.press(screen.getByRole('button', { name: 'Encrypt' }));
 
-    expect(await screen.findByText(/some may no longer read it/)).toBeOnTheScreen();
+    expect(await screen.findByText(/some may not read it/)).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 

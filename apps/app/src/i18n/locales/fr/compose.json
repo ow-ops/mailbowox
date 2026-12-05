@@ -37,7 +37,7 @@
   "encryption": {
     "on": "Chiffré pour chaque destinataire et signé avec votre clé. L’objet n’est pas chiffré.",
     "noOwnKey": "Ce compte n’a ni clé OpenPGP ni certificat S/MIME. Ajoutez-en un dans ses réglages, ou désactivez le chiffrement.",
-    "discourage": "Chiffré pour chaque destinataire, mais certains ne pourront peut-être plus le lire : leur clé vient d’anciens messages. L’objet n’est pas chiffré.",
+    "discourage": "Chiffré pour chaque destinataire, mais certains ne pourront peut-être pas le lire : leur clé vient d’anciens messages, ou de ceux de quelqu’un d’autre. L’objet n’est pas chiffré.",
     "keyless": "Aucune clé enregistrée pour {{list}}. Ajoutez leur clé, retirez-les, ou désactivez le chiffrement."
   },
   "errors": {

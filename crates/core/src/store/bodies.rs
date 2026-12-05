@@ -2,6 +2,7 @@ use mailbowox_sql::{Value, statement};
 
 use super::{
     MailStore,
+    keys::learn_gossip,
     messages::{COLUMNS, MESSAGE, answers, integer, json, message_key, now, parse, stored, text},
 };
 use crate::{
@@ -82,14 +83,18 @@ impl MailStore {
         secret_keys: Vec<String>,
     ) -> Result<MessageBody, CoreError> {
         let mut read = statement!(format!(
-            "SELECT json_extract(summary, '$.from[0].email') FROM messages WHERE {MESSAGE}"
+            "SELECT json_extract(summary, '$.from[0].email'), json_extract(summary, '$.date')
+             FROM messages WHERE {MESSAGE}"
         ));
         read.params.extend(message_key(&message));
         let rows = self.rows(read).await?;
-        let sender = rows
-            .first()
-            .and_then(|row| row.first())
-            .and_then(Value::as_str);
+        let row = rows.first();
+        let sender = row.and_then(|row| row.first()).and_then(Value::as_str);
+        // A date to come counts as now.
+        let at = row
+            .and_then(|row| row.get(1))
+            .and_then(Value::as_i64)
+            .map(|date| date.min(now()));
         let public = match sender {
             Some(sender) => self.public_keys_of(sender).await?,
             None => Vec::new(),
@@ -112,6 +117,13 @@ impl MailStore {
                 .await?;
         }
         self.save_body(&message, &body, allow_remote).await?;
+        if !body.gossip.is_empty()
+            && let Some(at) = at
+        {
+            self.exec
+                .batch(learn_gossip(&message, at, &body.gossip))
+                .await?;
+        }
         Ok(body)
     }
 

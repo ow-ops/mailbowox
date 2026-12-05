@@ -8,7 +8,7 @@ use crate::{
     autocrypt,
     error::CoreError,
     pgp, smime,
-    types::{Address, Draft, Keyring},
+    types::{Address, Draft, Keyring, PreferEncrypt},
 };
 
 /// A copy for the server to deliver, and the addresses it goes to.
@@ -32,7 +32,8 @@ pub(crate) fn build(draft: &Draft, keyring: &Keyring) -> Result<Vec<u8>, CoreErr
     if !draft.encrypt {
         return write(with_body(headers(), draft));
     }
-    let sealed = Method::choose(keyring, &[])?.seal(&content(draft)?, &draft.from.email, &[])?;
+    let sealed =
+        Method::choose(keyring, &[])?.seal(&content(draft, "")?, &draft.from.email, &[])?;
     write(headers().body(sealed))
 }
 
@@ -57,7 +58,6 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
     let message_id = message_id(draft)?;
     let autocrypt = autocrypt_header(draft, keyring);
     let headers = |with_bcc| headers(draft, &message_id, with_bcc, autocrypt.as_deref());
-    let content = content(draft)?;
     let shown_emails: Vec<&str> = shown.iter().map(|a| a.email.as_str()).collect();
     let all_emails: Vec<&str> = shown
         .iter()
@@ -65,6 +65,7 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
         .map(|a| a.email.as_str())
         .collect();
     let method = Method::choose(keyring, &all_emails)?;
+    let content = content(draft, &gossip(&method, draft, &shown_emails))?;
     let sealed = method.seal(&content, &draft.from.email, &shown_emails)?;
     let mut deliveries = Vec::new();
     if !shown.is_empty() {
@@ -199,6 +200,29 @@ fn autocrypt_header(draft: &Draft, keyring: &Keyring) -> Option<String> {
     autocrypt::header(&draft.from.email, prefer, &key)
 }
 
+/// `Autocrypt-Gossip` headers for the encrypted payload, folded: the key
+/// each recipient shown is encrypted to, so they can write to each other
+/// encrypted. OpenPGP only, and none to a single recipient.
+fn gossip(method: &Method, draft: &Draft, shown: &[&str]) -> String {
+    let Method::OpenPgp(keys) = method else {
+        return String::new();
+    };
+    if draft.autocrypt.is_none() || shown.len() < 2 {
+        return String::new();
+    }
+    shown
+        .iter()
+        .filter_map(|address| {
+            let key = keys.gossip_key(address)?;
+            let value = autocrypt::header(address, PreferEncrypt::NoPreference, &key)?;
+            Some(format!(
+                "Autocrypt-Gossip: {}\r\n",
+                value.replace(' ', "\r\n ")
+            ))
+        })
+        .collect()
+}
+
 fn headers<'x>(
     draft: &'x Draft,
     message_id: &str,
@@ -245,9 +269,10 @@ fn with_body<'x>(mut builder: MessageBuilder<'x>, draft: &'x Draft) -> MessageBu
     builder
 }
 
-/// The body as a MIME entity of its own, what gets encrypted.
-fn content(draft: &Draft) -> Result<Vec<u8>, CoreError> {
-    let mut entity = Vec::new();
+/// The body as a MIME entity of its own, what gets encrypted, with
+/// `headers` at its root.
+fn content(draft: &Draft, headers: &str) -> Result<Vec<u8>, CoreError> {
+    let mut entity = headers.as_bytes().to_vec();
     with_body(MessageBuilder::new(), draft)
         .write_body(&mut entity)
         .map_err(CoreError::protocol)?;
@@ -596,6 +621,53 @@ pub(crate) mod tests {
             read_public(armored.as_bytes()).unwrap()[0].fingerprint,
             ada.fingerprint
         );
+    }
+
+    #[test]
+    fn encrypted_mail_tells_each_recipient_shown_the_others_keys_inside_only() {
+        let [ada, bob, carol, dan] =
+            ["ada", "bob", "carol", "dan"].map(|name| key(&format!("{name}@example.org")));
+        let keyring = Keyring {
+            secret: vec![ada.armored.clone()],
+            public: vec![public(&bob), public(&carol), public(&dan)],
+        };
+        let mut mail = draft(
+            &["bob@example.org", "carol@example.org"],
+            &["dan@example.org"],
+        );
+        let gossiped = |raw: &[u8], reader: &Key| {
+            read(raw, reader, &ada)
+                .gossip
+                .into_iter()
+                .map(|gossip| {
+                    (
+                        gossip.address,
+                        read_public(gossip.armored.as_bytes()).unwrap()[0]
+                            .fingerprint
+                            .clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let sent = outgoing(&mail, &keyring).unwrap();
+        assert_eq!(gossiped(&sent.deliveries[0].raw, &bob), []);
+
+        mail.autocrypt = Some(PreferEncrypt::NoPreference);
+        let sent = outgoing(&mail, &keyring).unwrap();
+        let [shown, to_dan] = sent.deliveries.as_slice() else {
+            panic!("two copies");
+        };
+        let expected = vec![
+            ("bob@example.org".to_owned(), bob.fingerprint.clone()),
+            ("carol@example.org".to_owned(), carol.fingerprint),
+        ];
+        assert_eq!(gossiped(&shown.raw, &bob), expected);
+        assert_eq!(gossiped(&to_dan.raw, &dan), expected);
+        assert!(!String::from_utf8_lossy(&shown.raw).contains("Autocrypt-Gossip"));
+
+        mail.to.pop();
+        let sent = outgoing(&mail, &keyring).unwrap();
+        assert_eq!(gossiped(&sent.deliveries[0].raw, &bob), []);
     }
 
     #[test]

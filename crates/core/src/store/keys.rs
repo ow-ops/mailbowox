@@ -8,7 +8,8 @@ use crate::{
     compose,
     error::CoreError,
     types::{
-        AutocryptSeen, EncryptionPlan, Key, Keyring, MessageSummary, PreferEncrypt, Recommendation,
+        AutocryptSeen, EncryptionPlan, Gossip, Key, Keyring, MessageRef, MessageSummary,
+        PreferEncrypt, Recommendation,
     },
 };
 
@@ -96,7 +97,7 @@ impl MailStore {
             } else if let Some(peer) = self.autocrypt_peer(address).await? {
                 let stale = peer.autocrypt_timestamp + STALE_AUTOCRYPT < peer.last_seen;
                 public.push(peer.public_key);
-                if stale {
+                if stale || peer.gossiped {
                     Recommendation::Discourage
                 } else if mutual && peer.prefer == PreferEncrypt::Mutual {
                     Recommendation::Encrypt
@@ -147,12 +148,21 @@ fn combine(each: &[Recommendation]) -> Recommendation {
 struct Peer {
     last_seen: i64,
     autocrypt_timestamp: i64,
+    /// Their own announcement's, else what another's mail gossiped.
     public_key: String,
+    gossiped: bool,
     prefer: PreferEncrypt,
 }
 
+/// Mail in Junk teaches nothing, and nothing is learned of the account's own
+/// addresses: `?1` is the address, `?3` and `?4` the message's account and
+/// mailbox.
+const LEARNABLE: &str = "NOT EXISTS (SELECT 1 FROM mailboxes WHERE account = ?3 AND name = ?4
+                           AND json_extract(mailbox, '$.role') = 'Junk')
+                         AND NOT EXISTS (SELECT 1 FROM own_addresses WHERE email = ?1)";
+
 /// What a synced message teaches of its sender's Autocrypt key, after
-/// Autocrypt Level 1: nothing from Junk, or of the account's own addresses.
+/// Autocrypt Level 1.
 /// A header no older than the last one replaces its key; mail without one
 /// only counts as seen.
 pub(super) fn learn_autocrypt(
@@ -161,14 +171,12 @@ pub(super) fn learn_autocrypt(
     summary: &MessageSummary,
 ) -> Option<Statement> {
     let email = summary.from.first()?.email.to_lowercase();
-    let junk = "EXISTS (SELECT 1 FROM mailboxes WHERE account = ?3 AND name = ?4
-                AND json_extract(mailbox, '$.role') = 'Junk')";
     Some(match &summary.autocrypt {
         AutocryptSeen::Ignored => return None,
         AutocryptSeen::Absent { at } => statement!(
             format!(
                 "UPDATE autocrypt_peers SET last_seen = MAX(last_seen, ?2)
-                 WHERE email = ?1 AND ?2 >= autocrypt_timestamp AND NOT {junk}"
+                 WHERE email = ?1 AND ?2 >= autocrypt_timestamp AND {LEARNABLE}"
             ),
             email,
             *at,
@@ -183,7 +191,7 @@ pub(super) fn learn_autocrypt(
             format!(
                 "INSERT INTO autocrypt_peers (email, last_seen, autocrypt_timestamp, public_key, prefer_encrypt)
                  SELECT ?1, ?2, ?2, ?5, ?6
-                 WHERE NOT {junk} AND NOT EXISTS (SELECT 1 FROM own_addresses WHERE email = ?1)
+                 WHERE {LEARNABLE}
                  ON CONFLICT (email) DO UPDATE SET
                    last_seen = MAX(last_seen, excluded.last_seen),
                    autocrypt_timestamp = excluded.autocrypt_timestamp,
@@ -201,12 +209,39 @@ pub(super) fn learn_autocrypt(
     })
 }
 
+/// What the gossip of a message dated `at` teaches of its recipients' keys:
+/// a key replaces one gossiped by older mail.
+pub(super) fn learn_gossip(message: &MessageRef, at: i64, gossip: &[Gossip]) -> Vec<Statement> {
+    gossip
+        .iter()
+        .map(|Gossip { address, armored }| {
+            statement!(
+                format!(
+                    "INSERT INTO autocrypt_peers (email, last_seen, autocrypt_timestamp, gossip_timestamp, gossip_key)
+                     SELECT ?1, 0, 0, ?2, ?5
+                     WHERE {LEARNABLE}
+                     ON CONFLICT (email) DO UPDATE SET
+                       gossip_timestamp = excluded.gossip_timestamp,
+                       gossip_key = excluded.gossip_key
+                     WHERE excluded.gossip_timestamp >= gossip_timestamp"
+                ),
+                address.as_str(),
+                at,
+                message.account.as_str(),
+                message.mailbox.as_str(),
+                armored.as_str()
+            )
+        })
+        .collect()
+}
+
 impl MailStore {
     async fn autocrypt_peer(&self, email: &str) -> Result<Option<Peer>, CoreError> {
         let rows = self
             .rows(statement!(
-                "SELECT last_seen, autocrypt_timestamp, public_key, prefer_encrypt
-                 FROM autocrypt_peers WHERE email = ? AND public_key IS NOT NULL",
+                "SELECT last_seen, autocrypt_timestamp, COALESCE(public_key, gossip_key),
+                   public_key IS NULL, prefer_encrypt
+                 FROM autocrypt_peers WHERE email = ? AND COALESCE(public_key, gossip_key) IS NOT NULL",
                 email
             ))
             .await?;
@@ -216,7 +251,8 @@ impl MailStore {
                     last_seen: integer(row, 0)?,
                     autocrypt_timestamp: integer(row, 1)?,
                     public_key: text(row, 2)?.to_owned(),
-                    prefer: if integer(row, 3)? == 1 {
+                    gossiped: integer(row, 3)? == 1,
+                    prefer: if integer(row, 4)? == 1 {
                         PreferEncrypt::Mutual
                     } else {
                         PreferEncrypt::NoPreference

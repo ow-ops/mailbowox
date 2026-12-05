@@ -5,16 +5,16 @@ use std::{
 
 use mailbowox_sql::rusqlite::Connection;
 
-use super::{MailStore, OlderMail, SqlRunner, bodies::to_keep};
+use super::{MailStore, OlderMail, SqlRunner, bodies::to_keep, keys::learn_gossip};
 use crate::{
     category::Category,
     compose::tests::{key, public},
     error::CoreError,
     types::{
-        Address, AutocryptSeen, Encryption, EncryptionPlan, Flags, Key, Keyring, ListFilter,
-        MailItem, Mailbox, MailboxRef, MailboxRole, MessageBody, MessageRef, MessageSummary,
-        PageCursor, PreferEncrypt, Recommendation, SearchQuery, SignatureCheck, SignatureStatus,
-        StoredMessage, SyncResult, SyncState,
+        Address, AutocryptSeen, Encryption, EncryptionPlan, Flags, Gossip, Key, Keyring,
+        ListFilter, MailItem, Mailbox, MailboxRef, MailboxRole, MessageBody, MessageRef,
+        MessageSummary, PageCursor, PreferEncrypt, Recommendation, SearchQuery, SignatureCheck,
+        SignatureStatus, StoredMessage, SyncResult, SyncState,
     },
 };
 
@@ -143,6 +143,7 @@ fn body(text: &str) -> MessageBody {
         attachments: Vec::new(),
         list_unsubscribe: Vec::new(),
         list_unsubscribe_one_click: false,
+        gossip: Vec::new(),
     }
 }
 
@@ -1710,6 +1711,58 @@ async fn the_newest_key_mail_announced_is_kept_but_not_from_junk_or_yourself() {
     let to_bob = plan(&store, &me, &["bob@example.com"], true, false).await;
     assert!(to_bob.keyring.public.contains(&public(&saved)));
     assert!(!to_bob.keyring.public.contains(&public(&bob)));
+}
+
+#[tokio::test]
+async fn a_gossiped_key_is_offered_with_a_warning_and_never_over_an_announced_one() {
+    let (store, [me, bob, ..]) = autocrypt_store().await;
+    let inbox = MessageRef {
+        account: "a".to_owned(),
+        mailbox: "INBOX".to_owned(),
+        uid_validity: 1,
+        uid: 1,
+    };
+    let [erin, older, other_bob] =
+        ["erin", "erin", "bob"].map(|name| key(&format!("{name}@example.com")));
+    let gossip = |email: &str, key: &Key| Gossip {
+        address: email.to_owned(),
+        armored: public(key),
+    };
+    for (day, gossiped) in [
+        (20, vec![gossip("erin@example.com", &erin)]),
+        (15, vec![gossip("erin@example.com", &older)]),
+        (
+            30,
+            vec![
+                gossip("bob@example.com", &other_bob),
+                gossip("me@example.com", &erin),
+            ],
+        ),
+    ] {
+        store
+            .exec
+            .batch(learn_gossip(&inbox, day * DAY, &gossiped))
+            .await
+            .unwrap();
+    }
+
+    let to_erin = plan(&store, &me, &["erin@example.com"], true, false).await;
+    assert_eq!(to_erin.recommendation, Recommendation::Discourage);
+    assert!(to_erin.keyring.public.contains(&public(&erin)));
+    assert!(!to_erin.keyring.public.contains(&public(&older)));
+    assert_eq!(
+        plan(&store, &me, &["erin@example.com"], true, true)
+            .await
+            .recommendation,
+        Recommendation::Encrypt
+    );
+
+    let to_bob = plan(&store, &me, &["bob@example.com"], true, false).await;
+    assert_eq!(to_bob.recommendation, Recommendation::Encrypt);
+    assert!(to_bob.keyring.public.contains(&public(&bob)));
+    assert!(!to_bob.keyring.public.contains(&public(&other_bob)));
+    let to_me = plan(&store, &me, &["me@example.com"], true, false).await;
+    assert!(!to_me.keyring.public.contains(&public(&erin)));
 }
 
 #[tokio::test]

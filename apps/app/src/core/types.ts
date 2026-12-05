@@ -84,7 +84,8 @@ export type Mailbox = Omit<NativeMailbox, 'role'> & { role?: MailboxRole };
 export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category' | 'autocrypt'> & { date: number; category: Category };
 export type ListFilter = Omit<NativeListFilter, 'category' | 'since'> & { category?: Category; since?: number };
 type SignatureCheck = Omit<NativeSignatureCheck, 'status'> & { status: SignatureStatus };
-export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature'> & {
+// The keys a body's Autocrypt-Gossip gives stay in the core, which learns them when it fetches the body.
+export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature' | 'gossip'> & {
   encryption: Encryption;
   signature?: SignatureCheck;
 };

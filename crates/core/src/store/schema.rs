@@ -222,6 +222,13 @@ const MIGRATIONS: &[&[&str]] = &[
            prefer_encrypt INTEGER NOT NULL DEFAULT 0
          )",
     ],
+    &[
+        // What others' encrypted mail gave of their recipients' keys (Autocrypt-Gossip): encrypted to, with a warning,
+        // when neither a saved key nor the peer's own announcement is there. A peer known only this way has the
+        // other times at 0.
+        "ALTER TABLE autocrypt_peers ADD COLUMN gossip_timestamp INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE autocrypt_peers ADD COLUMN gossip_key TEXT",
+    ],
 ];
 
 pub(super) async fn migrate(exec: &Exec) -> Result<(), CoreError> {

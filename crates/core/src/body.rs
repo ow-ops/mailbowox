@@ -4,11 +4,12 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use mail_parser::{Message, MessageParser, MessagePart, MessageRef, PartKind};
 
 use crate::{
+    autocrypt,
     error::CoreError,
     pgp,
     sanitize::sanitize_html_with,
     smime::{self, Unwrapped},
-    types::{AttachmentInfo, Encryption, Keyring, MessageBody, SignatureCheck},
+    types::{AttachmentInfo, Encryption, Gossip, Keyring, MessageBody, SignatureCheck},
 };
 
 pub(crate) fn message_body(
@@ -54,6 +55,7 @@ pub(crate) fn message_body(
                 list_unsubscribe_one_click,
                 encryption: opened.encryption,
                 signature: None,
+                gossip: Vec::new(),
             });
         }
     };
@@ -94,6 +96,7 @@ pub(crate) fn message_body(
         list_unsubscribe_one_click,
         encryption: opened.encryption,
         signature: opened.signature,
+        gossip: opened.gossip,
     })
 }
 
@@ -128,6 +131,7 @@ struct Opened {
     content: Content,
     /// See `Unwrapped::Decrypted`.
     malleable: bool,
+    gossip: Vec<Gossip>,
 }
 
 impl Opened {
@@ -136,12 +140,14 @@ impl Opened {
         signature: None,
         content: Content::Same,
         malleable: false,
+        gossip: Vec::new(),
     };
     const UNDECRYPTABLE: Self = Self {
         encryption: Encryption::Undecryptable,
         signature: None,
         content: Content::Unreadable,
         malleable: false,
+        gossip: Vec::new(),
     };
 }
 
@@ -195,12 +201,14 @@ fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
             let Some((entity, signature)) = decrypted else {
                 return Opened::UNDECRYPTABLE;
             };
+            let gossip = gossip(root, &entity);
             let (entity, signature) = signed_inside(entity, signature, &keys, &sender);
             Opened {
                 encryption: Encryption::Decrypted,
                 signature,
                 content: Content::Inner(entity),
                 malleable: false,
+                gossip,
             }
         }
         ("multipart", "signed") => {
@@ -209,6 +217,7 @@ fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
                 signature: Some(check),
                 content: Content::Inner(entity),
                 malleable: false,
+                gossip: Vec::new(),
             })
         }
         ("application", "pkcs7-mime" | "x-pkcs7-mime") => pkcs7(&part.decoded(), &keys, &sender),
@@ -222,6 +231,7 @@ fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
                         signature,
                         content: Content::Inner(text_entity(&String::from_utf8_lossy(&plaintext))),
                         malleable: false,
+                        gossip: Vec::new(),
                     },
                 )
             } else if text.contains("-----BEGIN PGP SIGNED MESSAGE-----") {
@@ -232,6 +242,7 @@ fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
                         signature: Some(check),
                         content: Content::Inner(text_entity(&text)),
                         malleable: false,
+                        gossip: Vec::new(),
                     },
                 )
             } else {
@@ -240,6 +251,27 @@ fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
         }
         _ => Opened::PLAIN,
     }
+}
+
+/// What the `Autocrypt-Gossip` headers at the root of `payload`, decrypted
+/// from `message`, give of the keys of its `To`, `Cc` and `Reply-To`.
+fn gossip(message: MessageRef<'_>, payload: &[u8]) -> Vec<Gossip> {
+    let Ok(payload) = parse(payload) else {
+        return Vec::new();
+    };
+    let headers = message.headers();
+    let recipients: Vec<String> = [headers.to(), headers.cc(), headers.reply_to()]
+        .into_iter()
+        .flatten()
+        .flat_map(|list| list.mailboxes().filter_map(|mailbox| mailbox.address()))
+        .map(str::to_lowercase)
+        .collect();
+    let values = payload
+        .root()
+        .headers()
+        .all("Autocrypt-Gossip")
+        .filter_map(|header| header.value().as_text());
+    autocrypt::gossip(values, &recipients)
 }
 
 /// An `application/pkcs7-mime` message.
@@ -252,6 +284,7 @@ fn pkcs7(data: &[u8], keys: &Keys, sender: &str) -> Opened {
             signature: Some(check),
             content: Content::Inner(entity),
             malleable: false,
+            gossip: Vec::new(),
         },
         Some(Unwrapped::Decrypted { entity, malleable }) => {
             let (entity, signature) = signed_inside(entity, None, keys, sender);
@@ -260,6 +293,7 @@ fn pkcs7(data: &[u8], keys: &Keys, sender: &str) -> Opened {
                 signature,
                 content: Content::Inner(entity),
                 malleable,
+                gossip: Vec::new(),
             }
         }
     }

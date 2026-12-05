@@ -37,7 +37,7 @@
   "encryption": {
     "on": "Encrypted to every recipient and signed with your key. The subject isn't encrypted.",
     "noOwnKey": "This account has no OpenPGP key or S/MIME certificate. Add one in its settings, or turn encryption off.",
-    "discourage": "Encrypted to every recipient, but some may no longer read it: their key came from older mail. The subject isn't encrypted.",
+    "discourage": "Encrypted to every recipient, but some may not read it: their key came from older mail, or from someone else's. The subject isn't encrypted.",
     "keyless": "No saved key for {{list}}. Add their key, remove them, or turn encryption off."
   },
   "errors": {
