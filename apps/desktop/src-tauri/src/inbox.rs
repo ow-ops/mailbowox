@@ -291,6 +291,7 @@ mod tests {
             in_reply_to: None,
             references: Vec::new(),
             encrypt: false,
+            autocrypt: None,
             attachments: Vec::new(),
         };
         send_message(bob, draft, Keyring::default())
@@ -336,6 +337,7 @@ mod tests {
             size: 0,
 
             category: mailbowox_core::Category::Primary,
+            autocrypt: mailbowox_core::AutocryptSeen::Ignored,
         }
     }
 

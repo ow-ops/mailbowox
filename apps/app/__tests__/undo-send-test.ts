@@ -19,6 +19,7 @@ jest.mock('@/accounts/store', () => ({
   getAccount: (id: string) => ({ id }),
 }));
 jest.mock('@/core', () => ({ core: { sendMessage: jest.fn() } }));
+jest.mock('@/encryption/keys', () => ({ secretKeysOf: async () => [] }));
 
 const { core } = jest.requireMock<{ core: { sendMessage: jest.Mock } }>('@/core');
 const { isOnline } = jest.requireMock<{ isOnline: jest.Mock }>('@/utils/network');

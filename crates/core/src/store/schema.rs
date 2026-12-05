@@ -211,6 +211,17 @@ const MIGRATIONS: &[&[&str]] = &[
         // Bodies cached before encrypted and signed mail was opened.
         "DELETE FROM bodies",
     ],
+    &[
+        // What others' mail announced of their OpenPGP keys (Autocrypt Level 1): encrypted to when no key of
+        // theirs is saved, never trusted for signatures. Times are Unix seconds.
+        "CREATE TABLE autocrypt_peers (
+           email TEXT PRIMARY KEY,
+           last_seen INTEGER NOT NULL,
+           autocrypt_timestamp INTEGER NOT NULL,
+           public_key TEXT,
+           prefer_encrypt INTEGER NOT NULL DEFAULT 0
+         )",
+    ],
 ];
 
 pub(super) async fn migrate(exec: &Exec) -> Result<(), CoreError> {

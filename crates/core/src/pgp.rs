@@ -7,11 +7,13 @@ use pgp::{
     composed::{
         ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, DetachedSignature,
         EncryptionCaps, KeyType, Message, MessageBuilder, PublicOrSecret, SecretKeyParamsBuilder,
-        SignedPublicKey, SignedPublicSubKey, SignedSecretKey, SubkeyParamsBuilder, TheRing,
+        SignedKeyDetails, SignedPublicKey, SignedPublicSubKey, SignedSecretKey,
+        SubkeyParamsBuilder, TheRing,
     },
     crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     packet::{KeyFlags, Signature},
-    types::{KeyDetails, Password, SigningKey, VerifyingKey},
+    ser::Serialize,
+    types::{KeyDetails, Password, SignedUser, SigningKey, VerifyingKey},
 };
 use rand::rngs::OsRng;
 
@@ -51,6 +53,52 @@ impl Keys {
 
     pub(crate) const fn has_own(&self) -> bool {
         !self.secret.is_empty()
+    }
+
+    /// The account's key as Autocrypt sends it, binary: the primary key, the
+    /// user ID naming `address` (else the first) and a subkey that takes
+    /// encrypted mail, each with its newest signature. `None` without such a
+    /// subkey.
+    pub(crate) fn autocrypt_key(&self, address: &str) -> Option<Vec<u8>> {
+        let key = self.own.first()?;
+        let address = address.to_lowercase();
+        let users = &key.details.users;
+        let user = users
+            .iter()
+            .find(|user| user.id.as_str().and_then(email).as_ref() == Some(&address))
+            .or_else(|| users.first())?;
+        let subkey = key.public_subkeys.iter().find(|subkey| {
+            subkey
+                .signatures
+                .iter()
+                .any(|sig| takes_mail(&sig.key_flags()))
+        })?;
+        let newest = |signatures: &[Signature]| {
+            signatures
+                .iter()
+                .max_by_key(|sig| sig.created())
+                .cloned()
+                .into_iter()
+                .collect()
+        };
+        SignedPublicKey {
+            primary_key: key.primary_key.clone(),
+            details: SignedKeyDetails::new(
+                Vec::new(),
+                Vec::new(),
+                vec![SignedUser {
+                    id: user.id.clone(),
+                    signatures: newest(&user.signatures),
+                }],
+                Vec::new(),
+            ),
+            public_subkeys: vec![SignedPublicSubKey {
+                key: subkey.key.clone(),
+                signatures: newest(&subkey.signatures),
+            }],
+        }
+        .to_bytes()
+        .ok()
     }
 
     /// Others' keys, then the account's own, which sign what it sent and
@@ -274,13 +322,31 @@ pub(crate) fn encrypt(
     Ok(armored.replace('\n', "\r\n"))
 }
 
+/// A key from an `Autocrypt` header, armored: one whose bindings hold and
+/// that takes encrypted mail.
+pub(crate) fn read_autocrypt(data: &[u8]) -> Option<String> {
+    let key = SignedPublicKey::from_bytes(data).ok()?;
+    if key.verify_bindings().is_err() || encryption_parts(&key).next().is_none() {
+        return None;
+    }
+    key.to_armored_string(ArmorOptions::default()).ok()
+}
+
+fn takes_mail(flags: &KeyFlags) -> bool {
+    flags.encrypt_comms() || flags.encrypt_storage()
+}
+
 /// The subkeys flagged to take encrypted mail, else the primary key when it is.
 fn encryption_parts(key: &SignedPublicKey) -> impl Iterator<Item = Component<'_>> {
-    let takes = |flags: KeyFlags| flags.encrypt_comms() || flags.encrypt_storage();
     let subkeys: Vec<Component<'_>> = key
         .public_subkeys
         .iter()
-        .filter(|subkey| subkey.signatures.iter().any(|sig| takes(sig.key_flags())))
+        .filter(|subkey| {
+            subkey
+                .signatures
+                .iter()
+                .any(|sig| takes_mail(&sig.key_flags()))
+        })
         .map(Component::Subkey)
         .collect();
     let primary = subkeys.is_empty()
@@ -289,7 +355,7 @@ fn encryption_parts(key: &SignedPublicKey) -> impl Iterator<Item = Component<'_>
             .users
             .iter()
             .flat_map(|user| &user.signatures)
-            .any(|sig| takes(sig.key_flags()));
+            .any(|sig| takes_mail(&sig.key_flags()));
     subkeys
         .into_iter()
         .chain(primary.then_some(Component::Primary(key)))

@@ -372,6 +372,12 @@
     "import": "Importer une clé ou un certificat",
     "others": "Clés de vos correspondants",
     "othersHint": "Les clés publiques et certificats des personnes qui vous écrivent. Ils indiquent si un message signé vient bien de son expéditeur ; un certificat gardé ici est considéré comme fiable tel quel.",
+    "autocrypt": {
+      "title": "Autocrypt",
+      "announce": "Partager ma clé dans chaque message",
+      "mutual": "Préférer le chiffrement",
+      "hint": "Votre clé publique OpenPGP part dans un en-tête de chaque message, pour que vos correspondants puissent chiffrer leurs réponses, et leurs applications font de même pour vous. Avec Préférer le chiffrement, les messages entre vous et ceux qui le préfèrent aussi sont chiffrés sans rien demander. Cela ne protège pas de quelqu’un qui peut modifier vos messages en chemin : comparez les empreintes pour cela."
+    },
     "importOther": "Importer un fichier de clé",
     "added_one": "Clé ajoutée",
     "added_other": "{{count}} clés ajoutées",

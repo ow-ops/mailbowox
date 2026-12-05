@@ -179,6 +179,7 @@ mod tests {
             in_reply_to: None,
             references: Vec::new(),
             encrypt: false,
+            autocrypt: None,
             attachments,
         }
     }

@@ -29,6 +29,12 @@ export const store = {
   draftAttachments: async (slot: string) => drafts.get(slot) ?? [],
   publicKeys: async () => keys,
   savePublicKeys: async (saved: Key[]) => void keys.push(...saved),
+  // The core's plan without Autocrypt: your own public halves, then each address's saved keys.
+  encryptionPlan: async (secret: string[], own: string[], addresses: string[]) => {
+    const wanted = addresses.map((address) => address.toLowerCase());
+    const saved = keys.filter((key) => key.emails.some((email) => wanted.includes(email)));
+    return { keyring: { secret, public: [...own, ...saved.map((key) => key.armored)] }, lacking: [], recommendation: 'available' };
+  },
   clear: () => {
     queue.clear();
     drafts.clear();

@@ -28,7 +28,10 @@ import type {
   MessageBody as NativeMessageBody,
   MessageSummary as NativeMessageSummary,
   Encryption as NativeEncryption,
+  EncryptionPlan as NativeEncryptionPlan,
   Keyring,
+  PreferEncrypt as NativePreferEncrypt,
+  Recommendation as NativeRecommendation,
   Key as NativeKey,
   SignatureCheck as NativeSignatureCheck,
   SignatureStatus as NativeSignatureStatus,
@@ -65,6 +68,8 @@ export type AuthMethod = EnumName<typeof NativeAuthMethod>;
 type Encryption = EnumName<typeof NativeEncryption>;
 type SignatureStatus = EnumName<typeof NativeSignatureStatus>;
 export type OAuthProvider = EnumName<typeof NativeOAuthProvider>;
+type PreferEncrypt = EnumName<typeof NativePreferEncrypt>;
+type Recommendation = EnumName<typeof NativeRecommendation>;
 export type DiscoverySource = 'autoconfig' | 'ispdb' | 'provider' | 'srv' | 'mx' | 'probe';
 
 export type ServerConfig = Omit<NativeServerConfig, 'security'> & { security: Security };
@@ -75,7 +80,8 @@ export type AccountConfig = Omit<NativeAccountConfig, 'imap' | 'smtp' | 'credent
   credentials: Credentials;
 };
 export type Mailbox = Omit<NativeMailbox, 'role'> & { role?: MailboxRole };
-export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category'> & { date: number; category: Category };
+// What a summary says of its sender's Autocrypt key stays in the core, which learns from it when it syncs.
+export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category' | 'autocrypt'> & { date: number; category: Category };
 export type ListFilter = Omit<NativeListFilter, 'category' | 'since'> & { category?: Category; since?: number };
 type SignatureCheck = Omit<NativeSignatureCheck, 'status'> & { status: SignatureStatus };
 export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature'> & {
@@ -83,6 +89,7 @@ export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature'> & 
   signature?: SignatureCheck;
 };
 export type Key = Omit<NativeKey, 'createdAt'> & { createdAt: number };
+export type EncryptionPlan = Omit<NativeEncryptionPlan, 'recommendation'> & { recommendation: Recommendation };
 export type MailItem = Omit<NativeMailItem, 'summary'> & { summary: MessageSummary };
 type StoredMessage = Omit<NativeStoredMessage, 'summary'> & { summary: MessageSummary };
 // `latest` is the newest message in the viewed mailbox, `inView` all of them there, `messages` the whole
@@ -153,6 +160,7 @@ export interface MailStore {
   fetchBody(session: MailSession, message: MessageRef, allowRemote: boolean, secretKeys: string[]): Promise<MessageBody>;
   savePublicKeys(keys: Key[]): Promise<void>;
   publicKeys(): Promise<Key[]>;
+  encryptionPlan(secret: string[], own: string[], addresses: string[], mutual: boolean, reply: boolean): Promise<EncryptionPlan>;
   deletePublicKey(fingerprint: string): Promise<void>;
   forgetSecuredBodies(): Promise<void>;
   blockedCount(message: MessageRef): Promise<number | undefined>;
@@ -186,9 +194,9 @@ export interface Core {
   verifyIncoming(config: AccountConfig): Promise<void>;
   verifyOutgoing(config: AccountConfig): Promise<void>;
   connect(config: AccountConfig): Promise<MailSession>;
-  sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
+  // `autocrypt` announces the sender's OpenPGP key with this preference.
+  sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring, autocrypt?: PreferEncrypt): Promise<ArrayBuffer>;
   buildMessage(draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
-  encryptionLacking(keyring: Keyring, addresses: string[]): string[];
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
   mailboxDisplayName(name: string): string;

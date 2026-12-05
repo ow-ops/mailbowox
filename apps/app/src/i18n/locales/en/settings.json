@@ -372,6 +372,12 @@
     "import": "Import a key or certificate",
     "others": "Correspondents' keys",
     "othersHint": "The public keys and certificates of the people who write to you. They tell whether a signed message really comes from its sender; a certificate kept here is trusted as it is.",
+    "autocrypt": {
+      "title": "Autocrypt",
+      "announce": "Share my key in every message",
+      "mutual": "Prefer encryption",
+      "hint": "Your OpenPGP public key goes out in a header of each message, so the people you write to can encrypt their replies, and their apps do the same for you. With Prefer encryption, mail between you and others who prefer it too is encrypted without asking. It doesn't protect against someone who can change your mail in transit: compare fingerprints for that."
+    },
     "importOther": "Import a key file",
     "added_one": "Key added",
     "added_other": "{{count}} keys added",

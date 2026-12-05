@@ -4,6 +4,7 @@ use mailbowox_sql::{Rows, Statement, Value, statement};
 
 use super::{
     MailStore,
+    keys::learn_autocrypt,
     search::search_text,
     threads::{ThreadIndex, assign_threads, base_subject, thread_ids},
 };
@@ -259,6 +260,7 @@ fn upsert(
             json(&recipients)?,
             sender(summary)
         ));
+        statements.extend(learn_autocrypt(account, &item.mailbox, summary));
         for address in summary.from.iter().chain(&summary.to).chain(&summary.cc) {
             statements.push(statement!(
                 "INSERT INTO addresses (account, email, name, seen_at) VALUES (?, ?, ?, ?)

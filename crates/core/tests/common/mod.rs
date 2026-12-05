@@ -106,6 +106,7 @@ pub(crate) fn draft(from: &str, to: &str, subject: &str, text: &str) -> Draft {
         in_reply_to: None,
         references: Vec::new(),
         encrypt: false,
+        autocrypt: None,
         attachments: Vec::new(),
     }
 }

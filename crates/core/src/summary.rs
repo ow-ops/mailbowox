@@ -12,13 +12,13 @@ use io_imap::types::{
 use mail_parser::{AddressList, HeaderName, MessageParser, MessageRef};
 
 use crate::{
-    category,
-    types::{Address, Flags, MessageSummary},
+    autocrypt, category,
+    types::{Address, AutocryptSeen, Flags, MessageSummary},
 };
 
 const PREVIEW_CHARS: usize = 200;
 const PREVIEW_BYTES: u32 = 2048;
-const HEADER_FIELDS: [&str; 12] = [
+const HEADER_FIELDS: [&str; 13] = [
     "DATE",
     "SUBJECT",
     "FROM",
@@ -31,6 +31,7 @@ const HEADER_FIELDS: [&str; 12] = [
     "REFERENCES",
     "CONTENT-TYPE",
     "CONTENT-TRANSFER-ENCODING",
+    "AUTOCRYPT",
 ];
 
 #[expect(
@@ -120,6 +121,10 @@ pub(crate) fn summary(items: &[MessageDataItem<'_>]) -> Option<MessageSummary> {
     let raw = [header, text].concat();
     let message = MessageParser::new().parse(&raw);
     let message = message.as_ref().map(mail_parser::Message::root);
+    let from = addresses(message.and_then(|m| m.from()));
+    let date = message
+        .and_then(|m| m.date())
+        .map_or(internal_date, |date| date.to_timestamp());
 
     Some(MessageSummary {
         uid: uid_of(items)?,
@@ -128,14 +133,21 @@ pub(crate) fn summary(items: &[MessageDataItem<'_>]) -> Option<MessageSummary> {
             .and_then(|m| m.subject())
             .unwrap_or_default()
             .to_owned(),
-        from: addresses(message.and_then(|m| m.from())),
+        // A date to come counts as the time it arrived.
+        autocrypt: message.map_or_default(|m| {
+            let at = if internal_date > 0 {
+                date.min(internal_date)
+            } else {
+                date
+            };
+            autocrypt_seen(m, &from, at)
+        }),
+        from,
         to: addresses(message.and_then(|m| m.to())),
         cc: addresses(message.and_then(|m| m.cc())),
         reply_to: addresses(message.and_then(|m| m.reply_to())),
         delivered_to: message.map_or_default(delivered_to),
-        date: message
-            .and_then(|m| m.date())
-            .map_or(internal_date, |date| date.to_timestamp()),
+        date,
         message_id: message.and_then(|m| m.message_id()).map(str::to_owned),
         in_reply_to: message
             .and_then(|m| m.in_reply_to())
@@ -196,6 +208,32 @@ fn preview(message: MessageRef<'_>) -> String {
         .chars()
         .take(PREVIEW_CHARS)
         .collect()
+}
+
+/// Reports, such as bounces, and mail from several senders teach nothing of
+/// anyone's key.
+fn autocrypt_seen(message: MessageRef<'_>, from: &[Address], at: i64) -> AutocryptSeen {
+    let report = message.content_type().is_some_and(|content_type| {
+        content_type.ctype().eq_ignore_ascii_case("multipart")
+            && content_type
+                .subtype()
+                .is_some_and(|subtype| subtype.eq_ignore_ascii_case("report"))
+    });
+    let (false, [sender]) = (report, from) else {
+        return AutocryptSeen::Ignored;
+    };
+    let values = message
+        .headers()
+        .all("Autocrypt")
+        .filter_map(|header| header.value().as_text());
+    match autocrypt::read(values, &sender.email) {
+        Some((armored, prefer)) => AutocryptSeen::Key {
+            at,
+            armored,
+            prefer,
+        },
+        None => AutocryptSeen::Absent { at },
+    }
 }
 
 fn delivered_to(message: MessageRef<'_>) -> Vec<String> {

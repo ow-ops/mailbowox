@@ -8,10 +8,12 @@ use mailbowox_sql::rusqlite::Connection;
 use super::{MailStore, OlderMail, SqlRunner, bodies::to_keep};
 use crate::{
     category::Category,
+    compose::tests::{key, public},
     error::CoreError,
     types::{
-        Address, Encryption, Flags, Keyring, ListFilter, MailItem, MailboxRef, MessageBody,
-        MessageRef, MessageSummary, PageCursor, SearchQuery, SignatureCheck, SignatureStatus,
+        Address, AutocryptSeen, Encryption, EncryptionPlan, Flags, Key, Keyring, ListFilter,
+        MailItem, Mailbox, MailboxRef, MailboxRole, MessageBody, MessageRef, MessageSummary,
+        PageCursor, PreferEncrypt, Recommendation, SearchQuery, SignatureCheck, SignatureStatus,
         StoredMessage, SyncResult, SyncState,
     },
 };
@@ -71,6 +73,7 @@ fn summary(uid: u32, date: i64) -> MessageSummary {
         has_attachments: false,
         size: 10,
         category: Category::Primary,
+        autocrypt: AutocryptSeen::Ignored,
     }
 }
 
@@ -1592,4 +1595,154 @@ fn a_certificate_is_kept_from_a_signature_that_holds_unless_it_is_known() {
     assert_eq!(to_keep(Some(&valid), &keyring(&[&own], &[])), None);
     let untrusted = check(SignatureStatus::Untrusted);
     assert_eq!(to_keep(Some(&untrusted), &keyring(&[], &[])), None);
+}
+
+const DAY: i64 = 24 * 60 * 60;
+
+fn mail_from(
+    uid: u32,
+    day: i64,
+    email: &str,
+    key: Option<(&Key, PreferEncrypt)>,
+) -> MessageSummary {
+    let mut summary = from(summary(uid, day * DAY), email, Category::Primary);
+    summary.autocrypt = match key {
+        Some((key, prefer)) => AutocryptSeen::Key {
+            at: day * DAY,
+            armored: public(key),
+            prefer,
+        },
+        None => AutocryptSeen::Absent { at: day * DAY },
+    };
+    summary
+}
+
+/// Your key, then Bob's, Carol's, Dan's and an older one of Bob's, as their
+/// mail announced them: Bob prefers encryption, Carol wrote since without
+/// her key, Dan's mail is in Junk.
+async fn autocrypt_store() -> (Arc<MailStore>, [Key; 5]) {
+    let store = store().await;
+    store
+        .set_own_addresses("a".to_owned(), vec!["me@example.com".to_owned()])
+        .await
+        .unwrap();
+    let junk = Mailbox {
+        name: "Junk".to_owned(),
+        delimiter: None,
+        role: Some(MailboxRole::Junk),
+        selectable: true,
+    };
+    store
+        .save_mailboxes("a".to_owned(), vec![junk])
+        .await
+        .unwrap();
+    let keys = ["me", "bob", "carol", "dan", "bob"].map(|name| key(&format!("{name}@example.com")));
+    let [me, bob, carol, dan, old] = &keys;
+    let mutual = PreferEncrypt::Mutual;
+    let inbox = vec![
+        mail_from(1, 10, "bob@example.com", Some((bob, mutual))),
+        mail_from(
+            2,
+            5,
+            "bob@example.com",
+            Some((old, PreferEncrypt::NoPreference)),
+        ),
+        mail_from(3, 10, "carol@example.com", Some((carol, mutual))),
+        mail_from(4, 50, "carol@example.com", None),
+        mail_from(5, 10, "me@example.com", Some((me, mutual))),
+    ];
+    store
+        .apply_sync(
+            "a",
+            "INBOX",
+            &sync(state(1, 10), true, inbox, vec![], false),
+        )
+        .await
+        .unwrap();
+    let spam = vec![mail_from(1, 10, "dan@example.com", Some((dan, mutual)))];
+    store
+        .apply_sync("a", "Junk", &sync(state(1, 10), true, spam, vec![], false))
+        .await
+        .unwrap();
+    (store, keys)
+}
+
+async fn plan(
+    store: &MailStore,
+    me: &Key,
+    addresses: &[&str],
+    mutual: bool,
+    reply: bool,
+) -> EncryptionPlan {
+    let addresses = addresses.iter().map(|&a| a.to_owned()).collect();
+    store
+        .encryption_plan(
+            vec![me.armored.clone()],
+            vec![public(me)],
+            addresses,
+            mutual,
+            reply,
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_newest_key_mail_announced_is_kept_but_not_from_junk_or_yourself() {
+    let (store, [me, bob, _, _, old]) = autocrypt_store().await;
+    let to_bob = plan(&store, &me, &["Bob@example.com"], true, false).await;
+    assert!(to_bob.keyring.public.contains(&public(&bob)));
+    assert!(!to_bob.keyring.public.contains(&public(&old)));
+    assert_eq!(to_bob.lacking, Some(Vec::new()));
+
+    let to_dan = plan(&store, &me, &["dan@example.com"], true, false).await;
+    assert_eq!(to_dan.recommendation, Recommendation::Disable);
+    assert_eq!(to_dan.lacking, Some(vec!["dan@example.com".to_owned()]));
+    let to_me = plan(&store, &me, &["me@example.com"], true, false).await;
+    assert_eq!(to_me.keyring.public, [public(&me)]);
+
+    // A key you saved wins over the one mail announced.
+    let saved = key("bob@example.com");
+    store
+        .save_public_keys(crate::pgp::read_public(saved.armored.as_bytes()).unwrap())
+        .await
+        .unwrap();
+    let to_bob = plan(&store, &me, &["bob@example.com"], true, false).await;
+    assert!(to_bob.keyring.public.contains(&public(&saved)));
+    assert!(!to_bob.keyring.public.contains(&public(&bob)));
+}
+
+#[tokio::test]
+async fn encryption_is_recommended_when_both_ends_prefer_it_or_it_answers_encrypted_mail() {
+    let (store, [me, ..]) = autocrypt_store().await;
+    let recommends = async |addresses: &[&str], mutual, reply| {
+        plan(&store, &me, addresses, mutual, reply)
+            .await
+            .recommendation
+    };
+    assert_eq!(
+        recommends(&["bob@example.com"], true, false).await,
+        Recommendation::Encrypt
+    );
+    assert_eq!(
+        recommends(&["bob@example.com"], false, false).await,
+        Recommendation::Available
+    );
+    // Carol's key is 40 days older than her latest mail.
+    assert_eq!(
+        recommends(&["carol@example.com"], true, false).await,
+        Recommendation::Discourage
+    );
+    assert_eq!(
+        recommends(&["carol@example.com"], false, true).await,
+        Recommendation::Encrypt
+    );
+    assert_eq!(
+        recommends(&["bob@example.com", "carol@example.com"], true, false).await,
+        Recommendation::Discourage
+    );
+    assert_eq!(
+        recommends(&["me@example.com"], true, false).await,
+        Recommendation::Available
+    );
 }

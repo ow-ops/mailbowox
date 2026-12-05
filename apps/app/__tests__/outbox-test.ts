@@ -78,7 +78,8 @@ describe('flushOutbox', () => {
 
     expect(core.sendMessage.mock.calls.map(([, , keyring]) => keyring)).toEqual([
       { secret: ['own secret'], public: ['you@example.com', 'hidden@example.com'] },
-      { secret: [], public: [] },
+      // For its Autocrypt header.
+      { secret: ['own secret'], public: [] },
     ]);
   });
 

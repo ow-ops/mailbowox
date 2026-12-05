@@ -8,6 +8,7 @@ import type {
   Core,
   DiscoveredSettings,
   DiscoverySource,
+  EncryptionPlan,
   Flags,
   Mailbox,
   MailboxRole,
@@ -60,6 +61,7 @@ const fromSummary = (summary: native.MessageSummary): MessageSummary => ({
 });
 const toSummary = (summary: MessageSummary): native.MessageSummary => ({
   ...summary,
+  autocrypt: new native.AutocryptSeen.Ignored(),
   date: BigInt(summary.date),
   category: toCategory(summary.category),
 });
@@ -224,6 +226,10 @@ function wrapStore(store: native.MailStoreLike): MailStore {
       fromBody(await store.fetchBody(nativeOf(session), message, allowRemote, secretKeys)),
     savePublicKeys: (keys) => store.savePublicKeys(keys.map(toKey)),
     publicKeys: async () => (await store.publicKeys()).map(fromKey),
+    encryptionPlan: async (secret, own, addresses, mutual, reply) => {
+      const plan = await store.encryptionPlan(secret, own, addresses, mutual, reply);
+      return { ...plan, recommendation: uncapitalize(native.Recommendation[plan.recommendation]) as EncryptionPlan['recommendation'] };
+    },
     deletePublicKey: (fingerprint) => store.deletePublicKey(fingerprint),
     forgetSecuredBodies: () => store.forgetSecuredBodies(),
     blockedCount: (message) => store.blockedCount(message),
@@ -268,9 +274,9 @@ export const core = explainErrors<Core>({
   verifyIncoming: (config) => native.verifyIncoming(toConfig(config)),
   verifyOutgoing: (config) => native.verifyOutgoing(toConfig(config)),
   connect: async (config) => wrap(await native.MailSession.connect(toConfig(config))),
-  sendMessage: (config, draft, keyring) => native.sendMessage(toConfig(config), draft, keyring),
+  sendMessage: (config, draft, keyring, autocrypt) =>
+    native.sendMessage(toConfig(config), { ...draft, autocrypt: autocrypt && native.PreferEncrypt[capitalize(autocrypt)] }, keyring),
   buildMessage: async (draft, keyring) => native.buildMessage(draft, keyring),
-  encryptionLacking: (keyring, addresses) => native.encryptionLacking(keyring, addresses),
   configureRelay: (url, token) => native.configureRelay(url, token),
   htmlToText: (html) => native.htmlToText(html),
   mailboxDisplayName: (name) => native.mailboxDisplayName(name),

@@ -181,7 +181,7 @@ pub(super) fn conversation(
 #[cfg(test)]
 mod tests {
     use super::{ThreadIndex, assign_threads, base_subject, conversation};
-    use crate::types::{Address, Flags, MessageSummary, StoredMessage};
+    use crate::types::{Address, AutocryptSeen, Flags, MessageSummary, StoredMessage};
 
     fn message(id: Option<&str>, date: i64) -> MessageSummary {
         MessageSummary {
@@ -204,6 +204,7 @@ mod tests {
             has_attachments: false,
             size: 10,
             category: crate::category::Category::Primary,
+            autocrypt: AutocryptSeen::Ignored,
         }
     }
 

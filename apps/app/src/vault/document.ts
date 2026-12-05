@@ -25,6 +25,7 @@ export const accountSchema = v.looseObject({
   carddavUrl: v.optional(v.string()),
   identities: v.optional(v.array(address)),
   signature: v.optional(v.string()),
+  autocrypt: v.optional(v.picklist(['off', 'mutual'])),
 });
 
 const schema = v.looseObject({

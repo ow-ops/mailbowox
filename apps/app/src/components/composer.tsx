@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -20,7 +20,6 @@ import { ThemedText, textStyles } from '@/components/themed-text';
 import { core, type Address, type AttachmentInfo, type Draft, type DraftAttachment, type OutgoingAttachment } from '@/core';
 import { ColumnWidth, frameless, Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
-import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
@@ -32,7 +31,7 @@ import { fetchForwarded } from '@/mail/forward';
 import type { Prefill, ReplyMode } from '@/mail/reply';
 import { startHtml, textToHtml } from '@/mail/rich';
 import { handBack, readLocalDraft, removeLocalDraft, takeBack, writeLocalDraft, type LocalDraft } from '@/mail/local-drafts';
-import { saveDraft } from '@/mail/send';
+import { encryptionPlan, saveDraft } from '@/mail/send';
 import { sendWithUndo } from '@/mail/undo-send';
 import { ask } from '@/utils/dialog';
 import { formatSize } from '@/utils/size';
@@ -105,10 +104,12 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const [showCopies, setShowCopies] = useState(() => allRecipients(cc).length + allRecipients(bcc).length > 0);
   const [subject, setSubject] = useState(saved?.subject ?? prefill?.subject ?? '');
   const [encrypt, setEncrypt] = useState(saved?.encrypt ?? prefill?.encrypt ?? false);
+  // A draft kept with encryption on or off keeps that choice over what the recipients' apps ask for.
+  const encryptChosen = useRef(saved?.encrypt !== undefined);
+  const account = accounts.find((a) => a.id === sender.account);
   // Keys belong to the account, whichever of its addresses sends.
-  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email);
+  const ownKeys = useOwnKeys(account?.email ?? sender.address.email);
   const allOwnKeys = useAllOwnKeys();
-  const publicKeys = usePublicKeys().data;
   const signatureOf = (account: string) => accounts.find((a) => a.id === account)?.signature;
   const quotedRich = prefill?.html ?? '';
   const [initialHtml] = useState(
@@ -223,20 +224,21 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const recipients = [to, cc, bcc].flatMap(allRecipients);
   const downloading = attachments.some((a) => !a.data);
   // Turned on, encryption never quietly turns off: Send waits until every recipient can read it. The core picks
-  // OpenPGP or S/MIME as sending will, and names whom neither reaches: null without a usable key of your own,
-  // undefined until the saved keys load.
-  const keyless = (() => {
-    if (!encrypt || !publicKeys) return undefined;
-    const keyring = {
-      secret: ownKeys.map((key) => key.armored),
-      public: [...publicKeys, ...allOwnKeys.map(publicHalf)].map((key) => key.armored),
-    };
-    try {
-      return core.encryptionLacking(keyring, recipients.map((a) => a.email));
-    } catch {
-      return null;
-    }
-  })();
+  // OpenPGP or S/MIME as sending will, and names whom neither reaches.
+  const emails = recipients.map((a) => a.email);
+  const reply = !!prefill?.encrypt;
+  const plan = useQuery({
+    queryKey: ['pgp-keys', 'plan', account, emails, reply, allOwnKeys.map((key) => key.fingerprint)],
+    queryFn: () => encryptionPlan(account!, emails, reply),
+    enabled: !!account,
+    placeholderData: keepPreviousData,
+  }).data;
+  const recommendation = plan?.recommendation;
+  useEffect(() => {
+    if (recommendation === 'encrypt' && !encryptChosen.current) setEncrypt(true);
+  }, [recommendation]);
+  // Null without a key of your own, undefined until the plan loads.
+  const keyless = plan && (plan.lacking ?? null);
   const encryptionProblem = keyless === null || !!keyless?.length;
   const encryptionBlocked = encrypt && (encryptionProblem || !keyless);
   const canSend =
@@ -421,7 +423,9 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
                   ? t('compose.encryption.noOwnKey')
                   : keyless?.length
                     ? t('compose.encryption.keyless', { list: keyless.join(', ') })
-                    : t('compose.encryption.on')}
+                    : recommendation === 'discourage'
+                      ? t('compose.encryption.discourage')
+                      : t('compose.encryption.on')}
               </ThemedText>
             )}
             <RichBody
@@ -503,7 +507,10 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
                 variant="outline"
                 size="small"
                 selected={encrypt}
-                onPress={() => edit(setEncrypt)(!encrypt)}
+                onPress={() => {
+                  encryptChosen.current = true;
+                  edit(setEncrypt)(!encrypt);
+                }}
               />
             )}
             <Button

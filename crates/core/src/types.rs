@@ -116,6 +116,37 @@ pub struct MessageSummary {
     /// moved in a category of their own before it.
     #[serde(default)]
     pub category: crate::category::Category,
+    /// What the message says of its sender's Autocrypt key, when synced.
+    #[serde(skip)]
+    pub autocrypt: AutocryptSeen,
+}
+
+/// A synced message's `Autocrypt` header (Autocrypt Level 1). `at` is the
+/// message's date, or the time it arrived when that is earlier.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum AutocryptSeen {
+    /// Nothing to learn from: a report, several senders, or not synced.
+    #[default]
+    Ignored,
+    Absent {
+        at: i64,
+    },
+    Key {
+        at: i64,
+        /// Armored: the key the header carries.
+        armored: String,
+        prefer: PreferEncrypt,
+    },
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize,
+)]
+pub enum PreferEncrypt {
+    #[default]
+    NoPreference,
+    /// Encrypt whenever both ends can.
+    Mutual,
 }
 
 #[derive(
@@ -253,6 +284,32 @@ pub struct Keyring {
     pub public: Vec<String>,
 }
 
+/// What encrypting to some addresses would take, for the composer to show
+/// and for sending.
+#[derive(uniffi::Record)]
+pub struct EncryptionPlan {
+    /// The keys and certificates to encrypt with.
+    pub keyring: Keyring,
+    /// The addresses `keyring` reaches none of: empty when OpenPGP or S/MIME
+    /// covers them all. `None` when the account has no key of its own.
+    pub lacking: Option<Vec<String>>,
+    pub recommendation: Recommendation,
+}
+
+/// Autocrypt Level 1's recommendation, for every recipient together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Recommendation {
+    /// A recipient can't be encrypted to.
+    Disable,
+    /// Possible, but a recipient may no longer read it: their key is old or
+    /// was only passed on by others.
+    Discourage,
+    Available,
+    /// Every recipient and the sender asked for it, or the message answers
+    /// encrypted mail.
+    Encrypt,
+}
+
 /// An OpenPGP key, or an S/MIME certificate, as stored. `armored` holds the
 /// secret parts when it has them, so no `Debug`: OpenPGP armor, or PEM with
 /// the private key and the certificates.
@@ -287,10 +344,14 @@ pub struct Draft {
     pub html: Option<String>,
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
-    /// PGP/MIME: signed, and encrypted to every recipient and to the sender.
-    /// Messages queued before it existed weren't.
+    /// Signed, and encrypted to every recipient and to the sender. Messages
+    /// queued before it existed weren't.
     #[serde(default)]
     pub encrypt: bool,
+    /// Announces the sender's OpenPGP key in an `Autocrypt` header, with this
+    /// preference. Messages queued before it existed don't.
+    #[serde(default)]
+    pub autocrypt: Option<PreferEncrypt>,
     /// Kept in rows of their own by the outbox.
     #[serde(skip)]
     pub attachments: Vec<OutgoingAttachment>,

@@ -22,19 +22,23 @@ export type Account = {
   // Extra addresses to send from; the account's own address is always the default.
   identities?: Address[];
   signature?: string;
+  // Autocrypt: absent, the account's OpenPGP key goes out in a header of its mail with no preference; 'mutual'
+  // also asks for encryption whenever both ends can.
+  autocrypt?: 'off' | 'mutual';
   carddav?: string;
   // Absent on accounts added before sync existed.
   updatedAt?: number;
 };
 
 // What the vault carries for an account: the config the core takes, with the password or refresh token as
-// `credentials.password`, plus its identities and signature.
+// `credentials.password`, plus its identities, signature and Autocrypt setting.
 export type SyncedAccount = Omit<AccountConfig, 'credentials'> & {
   credentials: { username: string; password: string };
   oauth?: OAuthProvider;
   caldavUrl?: string;
   identities?: Address[];
   signature?: string;
+  autocrypt?: 'off' | 'mutual';
 };
 
 const KEY = 'accounts';
@@ -93,6 +97,7 @@ const fromConfig = (
   ...homes,
   identities: config.identities,
   signature: config.signature,
+  autocrypt: config.autocrypt,
   updatedAt,
 });
 
@@ -131,6 +136,12 @@ export function setIdentities(id: string, identities: Address[]) {
 export function setDisplayName(id: string, displayName: string) {
   accountsStore.setState({
     accounts: getAccounts().map((a) => (a.id === id ? { ...a, displayName, updatedAt: Date.now() } : a)),
+  });
+}
+
+export function setAutocrypt(id: string, autocrypt: Account['autocrypt']) {
+  accountsStore.setState({
+    accounts: getAccounts().map((a) => (a.id === id ? { ...a, autocrypt, updatedAt: Date.now() } : a)),
   });
 }
 
@@ -186,5 +197,6 @@ export async function syncedAccount(account: Account): Promise<SyncedAccount> {
     caldavUrl: account.caldavUrl,
     identities: account.identities,
     signature: account.signature,
+    autocrypt: account.autocrypt,
   };
 }

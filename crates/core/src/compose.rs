@@ -1,10 +1,11 @@
 use mail_builder::{
     MessageBuilder,
-    headers::{address::Address as MimeAddress, content_type::ContentType},
+    headers::{address::Address as MimeAddress, content_type::ContentType, raw::Raw},
     mime::{BodyPart, MimePart},
 };
 
 use crate::{
+    autocrypt,
     error::CoreError,
     pgp, smime,
     types::{Address, Draft, Keyring},
@@ -26,11 +27,13 @@ pub(crate) struct Outgoing {
 /// send. An encrypted one opens with the sender's keys only.
 pub(crate) fn build(draft: &Draft, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
     let message_id = message_id(draft)?;
+    let autocrypt = autocrypt_header(draft, keyring);
+    let headers = || headers(draft, &message_id, true, autocrypt.as_deref());
     if !draft.encrypt {
-        return write(with_body(headers(draft, &message_id, true), draft));
+        return write(with_body(headers(), draft));
     }
     let sealed = Method::choose(keyring, &[])?.seal(&content(draft)?, &draft.from.email, &[])?;
-    write(headers(draft, &message_id, true).body(sealed))
+    write(headers().body(sealed))
 }
 
 /// What sending `draft` hands the server. Encrypted, To and Cc share one copy,
@@ -52,6 +55,8 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
         });
     }
     let message_id = message_id(draft)?;
+    let autocrypt = autocrypt_header(draft, keyring);
+    let headers = |with_bcc| headers(draft, &message_id, with_bcc, autocrypt.as_deref());
     let content = content(draft)?;
     let shown_emails: Vec<&str> = shown.iter().map(|a| a.email.as_str()).collect();
     let all_emails: Vec<&str> = shown
@@ -64,19 +69,19 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
     let mut deliveries = Vec::new();
     if !shown.is_empty() {
         deliveries.push(Delivery {
-            raw: write(headers(draft, &message_id, false).body(sealed.clone()))?,
+            raw: write(headers(false).body(sealed.clone()))?,
             recipients: emails(&shown),
         });
     }
     for address in &hidden {
         let copy = method.seal(&content, &draft.from.email, &[address.email.as_str()])?;
         deliveries.push(Delivery {
-            raw: write(headers(draft, &message_id, false).body(copy))?,
+            raw: write(headers(false).body(copy))?,
             recipients: vec![address.email.clone()],
         });
     }
     Ok(Outgoing {
-        sent: write(headers(draft, &message_id, true).body(sealed))?,
+        sent: write(headers(true).body(sealed))?,
         deliveries,
     })
 }
@@ -186,7 +191,20 @@ fn message_id(draft: &Draft) -> Result<String, CoreError> {
     Ok(format!("{}@{domain}", uuid::Uuid::new_v4()))
 }
 
-fn headers<'x>(draft: &'x Draft, message_id: &str, with_bcc: bool) -> MessageBuilder<'x> {
+/// The `Autocrypt` header the draft asks for, when the sender's OpenPGP key
+/// can take encrypted mail.
+fn autocrypt_header(draft: &Draft, keyring: &Keyring) -> Option<String> {
+    let prefer = draft.autocrypt?;
+    let key = pgp::Keys::new(keyring).autocrypt_key(&draft.from.email)?;
+    autocrypt::header(&draft.from.email, prefer, &key)
+}
+
+fn headers<'x>(
+    draft: &'x Draft,
+    message_id: &str,
+    with_bcc: bool,
+    autocrypt: Option<&str>,
+) -> MessageBuilder<'x> {
     let mut builder = MessageBuilder::new()
         .message_id(message_id.to_owned())
         .from(mime_address(&draft.from))
@@ -205,6 +223,9 @@ fn headers<'x>(draft: &'x Draft, message_id: &str, with_bcc: bool) -> MessageBui
     }
     if !draft.references.is_empty() {
         builder = builder.references(draft.references.clone());
+    }
+    if let Some(value) = autocrypt {
+        builder = builder.header("Autocrypt", Raw::new(value.to_owned()));
     }
     builder
 }
@@ -273,7 +294,7 @@ fn mime_addresses(addresses: &[Address]) -> MimeAddress<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{build, lacking, outgoing};
     use crate::{
         body::message_body,
@@ -281,7 +302,7 @@ mod tests {
         smime::read_certificates,
         types::{
             Address, Draft, Encryption, Key, Keyring, MessageBody, OutgoingAttachment,
-            SignatureStatus,
+            PreferEncrypt, SignatureStatus,
         },
     };
 
@@ -304,6 +325,7 @@ mod tests {
             in_reply_to: None,
             references: Vec::new(),
             encrypt: true,
+            autocrypt: None,
             attachments: vec![OutgoingAttachment {
                 filename: "map.pdf".to_owned(),
                 mime_type: "application/pdf".to_owned(),
@@ -312,11 +334,11 @@ mod tests {
         }
     }
 
-    fn key(email: &str) -> Key {
+    pub(crate) fn key(email: &str) -> Key {
         generate(&format!("<{email}>")).unwrap()
     }
 
-    fn public(key: &Key) -> String {
+    pub(crate) fn public(key: &Key) -> String {
         read_public(key.armored.as_bytes())
             .unwrap()
             .remove(0)
@@ -542,6 +564,37 @@ mod tests {
         assert_eq!(
             message_body(1, &raw, false, &keyring).unwrap().encryption,
             Encryption::Decrypted
+        );
+    }
+
+    #[test]
+    fn mail_announces_the_senders_key_in_a_header_that_reads_back() {
+        let ada = key("ada@example.org");
+        let keyring = Keyring {
+            secret: vec![ada.armored.clone()],
+            public: Vec::new(),
+        };
+        let mut plain = draft(&["bob@example.org"], &[]);
+        plain.encrypt = false;
+        assert!(!headers(&build(&plain, &keyring).unwrap()).contains("Autocrypt"));
+
+        plain.autocrypt = Some(PreferEncrypt::Mutual);
+        let raw = build(&plain, &keyring).unwrap();
+        assert!(
+            raw.split(|&byte| byte == b'\n')
+                .all(|line| line.len() <= 79)
+        );
+        let message = mail_parser::MessageParser::new().parse(&raw).unwrap();
+        let values = message
+            .root()
+            .headers()
+            .all("Autocrypt")
+            .filter_map(|header| header.value().as_text());
+        let (armored, prefer) = crate::autocrypt::read(values, "ada@example.org").unwrap();
+        assert_eq!(prefer, PreferEncrypt::Mutual);
+        assert_eq!(
+            read_public(armored.as_bytes()).unwrap()[0].fingerprint,
+            ada.fingerprint
         );
     }
 

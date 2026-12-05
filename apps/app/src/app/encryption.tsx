@@ -2,10 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
-import { useAccounts, type Account } from '@/accounts/store';
-import { Row, Section, SettingsScreen } from '@/components/settings';
+import { setAutocrypt, useAccounts, type Account } from '@/accounts/store';
+import { Row, Section, SettingsScreen, ToggleRow } from '@/components/settings';
 import { core, type Key } from '@/core';
-import { addOwnKeys, formatFingerprint, keyKind, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
+import { addOwnKeys, formatFingerprint, isOpenPgp, keyKind, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
 import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { confirmAction } from '@/utils/dialog';
 
@@ -54,6 +54,21 @@ function Encryption({ account }: { account: Account }) {
           onPress={() => router.push({ pathname: '/key-import', params: { account: account.id } })}
         />
       </Section>
+      {keys.some(isOpenPgp) && (
+        <Section title={t('settings.encryption.autocrypt.title')} footer={t('settings.encryption.autocrypt.hint')}>
+          <ToggleRow
+            title={t('settings.encryption.autocrypt.announce')}
+            value={account.autocrypt !== 'off'}
+            onValueChange={(on) => setAutocrypt(account.id, on ? undefined : 'off')}
+          />
+          <ToggleRow
+            title={t('settings.encryption.autocrypt.mutual')}
+            value={account.autocrypt === 'mutual'}
+            disabled={account.autocrypt === 'off'}
+            onValueChange={(on) => setAutocrypt(account.id, on ? 'mutual' : undefined)}
+          />
+        </Section>
+      )}
       <Section footer={t('settings.encryption.othersHint')}>
         <Row
           title={t('settings.encryption.others')}

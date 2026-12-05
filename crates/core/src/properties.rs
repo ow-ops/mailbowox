@@ -40,6 +40,7 @@ proptest! {
             in_reply_to: None,
             references: Vec::new(),
             encrypt: false,
+            autocrypt: None,
             attachments: vec![OutgoingAttachment {
                 filename: name.clone(),
                 mime_type: "application/octet-stream".into(),

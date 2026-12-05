@@ -15,6 +15,7 @@
     )
 )]
 
+mod autocrypt;
 mod body;
 mod carddav;
 mod category;
@@ -249,22 +250,6 @@ pub async fn send_message(
 )]
 pub fn build_message(draft: Draft, keyring: Keyring) -> Result<Vec<u8>, CoreError> {
     compose::build(&draft, &keyring)
-}
-
-/// The recipients mail encrypted with `keyring` can't go to yet: none when
-/// OpenPGP or S/MIME covers them all, else those OpenPGP lacks when the
-/// sender has a key. `Invalid` when the sender has neither key nor certificate.
-#[uniffi::export]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "UniFFI hands records over by value"
-)]
-pub fn encryption_lacking(
-    keyring: Keyring,
-    addresses: Vec<String>,
-) -> Result<Vec<String>, CoreError> {
-    let addresses: Vec<&str> = addresses.iter().map(String::as_str).collect();
-    compose::lacking(&keyring, &addresses)
 }
 
 /// Address book home URL, or `None` when the account has no contact service.
