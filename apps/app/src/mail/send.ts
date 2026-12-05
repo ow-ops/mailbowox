@@ -42,10 +42,16 @@ export async function deliver(account: Account, draft: Draft) {
   }
 }
 
-export async function saveDraft(account: Account, draft: Draft) {
+// With `sendAt` (Unix seconds), any of your devices sends it once it is due; returns the Drafts mailbox.
+export async function saveDraft(account: Account, draft: Draft, sendAt?: number) {
   const drafts = await roleMailbox(account.id, 'drafts');
   if (!drafts) throw new Error(t('compose.errors.noDrafts'));
   // An encrypted draft opens with the account's keys alone.
-  const raw = await core.buildMessage(draft, { secret: await secretKeysOf(account.id), public: [] });
-  await withSession(account.id, (s) => s.append(drafts, raw, { draft: true, seen: true }));
+  const raw = await core.buildMessage(draft, { secret: await secretKeysOf(account.id), public: [] }, sendAt);
+  await withSession(account.id, async (s) => {
+    // The device that sends it claims it with a keyword of its own, which the server must keep.
+    if (sendAt !== undefined && !(await s.canSchedule(drafts))) throw new Error(t('compose.errors.cannotSchedule'));
+    await s.append(drafts, raw, { draft: true, seen: true });
+  });
+  return drafts;
 }

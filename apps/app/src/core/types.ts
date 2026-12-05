@@ -15,6 +15,7 @@ import type {
   MessageRef,
   SetupMessage,
   SearchQuery,
+  DraftRef,
   AccountConfig as NativeAccountConfig,
   AuthMethod as NativeAuthMethod,
   Credentials as NativeCredentials,
@@ -39,6 +40,7 @@ import type {
   Security as NativeSecurity,
   ServerConfig as NativeServerConfig,
   TlsFailure as NativeTlsFailure,
+  Claim as NativeClaim,
 } from '@mailbowox/core-native';
 
 // The bindings' types, except where the app keeps strings for enums and numbers for dates because it stores them.
@@ -52,6 +54,7 @@ export type {
   ContactRow,
   ContactValue,
   Draft,
+  DraftRef,
   Flags,
   Keyring,
   OutgoingAttachment,
@@ -72,6 +75,7 @@ type SignatureStatus = EnumName<typeof NativeSignatureStatus>;
 export type OAuthProvider = EnumName<typeof NativeOAuthProvider>;
 export type PreferEncrypt = EnumName<typeof NativePreferEncrypt>;
 type Recommendation = EnumName<typeof NativeRecommendation>;
+export type Claim = EnumName<typeof NativeClaim>;
 export type DiscoverySource = 'autoconfig' | 'ispdb' | 'provider' | 'srv' | 'mx' | 'probe';
 
 export type ServerConfig = Omit<NativeServerConfig, 'security'> & { security: Security };
@@ -83,7 +87,11 @@ export type AccountConfig = Omit<NativeAccountConfig, 'imap' | 'smtp' | 'credent
 };
 export type Mailbox = Omit<NativeMailbox, 'role'> & { role?: MailboxRole };
 // What a summary says of its sender's Autocrypt key stays in the core, which learns from it when it syncs.
-export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category' | 'autocrypt'> & { date: number; category: Category };
+export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category' | 'autocrypt' | 'sendAt'> & {
+  date: number;
+  category: Category;
+  sendAt?: number;
+};
 export type ListFilter = Omit<NativeListFilter, 'category' | 'since'> & { category?: Category; since?: number };
 type SignatureCheck = Omit<NativeSignatureCheck, 'status'> & { status: SignatureStatus };
 // The keys a body's Autocrypt-Gossip gives stay in the core, which learns them when it fetches the body.
@@ -100,7 +108,16 @@ type StoredMessage = Omit<NativeStoredMessage, 'summary'> & { summary: MessageSu
 export type Conversation = { latest: StoredMessage; messages: StoredMessage[]; inView: StoredMessage[] };
 export type Cursor = { date: number; account: string; uid: number };
 type Oldest = { uid: number; date: number; uidValidity: number };
-export type QueuedMessage = { id: number; account: string; queuedAt: number; error: string | null; draft: Draft };
+// `claim` is the draft to send later this device claimed, still in its mailbox.
+export type QueuedMessage = {
+  id: number;
+  account: string;
+  queuedAt: number;
+  error: string | null;
+  draft: Draft;
+  claim?: DraftRef;
+};
+type ScheduledDraft = { draft: DraftRef; sendAt: number };
 // A composer's local draft attachment; `data` is missing while a forwarded one is still downloading.
 export type DraftAttachment = { key: string; filename: string; mimeType: string; size: number; data?: ArrayBuffer };
 type SyncOutcome = { reset: boolean; truncated: boolean; arrived: MessageSummary[]; uidValidity: number };
@@ -132,6 +149,11 @@ export interface MailSession {
   append(mailbox: string, raw: ArrayBuffer, flags: Partial<Flags>): Promise<number | undefined>;
   waitForChanges(mailbox: string, timeoutSecs: number): Promise<boolean>;
   findSetupMessage(address: string): Promise<SetupMessage | undefined>;
+  canSchedule(mailbox: string): Promise<boolean>;
+  claimDraft(draft: DraftRef, keyword: string, takeOver: boolean): Promise<Claim>;
+  takeDraft(draft: DraftRef, keyword: string): Promise<Claim>;
+  releaseDraft(draft: DraftRef, keyword: string): Promise<void>;
+  openDraft(draft: DraftRef, keyring: Keyring): Promise<Draft>;
   logout(): Promise<void>;
 }
 
@@ -179,12 +201,14 @@ export interface MailStore {
   contacts(words: string[]): Promise<ContactRow[]>;
   contactAddresses(): Promise<ContactAddress[]>;
   contact(account: string, href: string): Promise<StoredContact | undefined>;
-  enqueue(account: string, draft: Draft, error: string | null): Promise<number>;
+  enqueue(account: string, draft: Draft, error: string | null, claim?: DraftRef): Promise<number>;
   queuedMessages(): Promise<QueuedMessage[]>;
   queuedMessage(id: number): Promise<QueuedMessage | undefined>;
   queuedAttachments(id: number): Promise<OutgoingAttachment[]>;
   removeQueued(id: number): Promise<void>;
   setQueuedError(id: number, error: string | null): Promise<void>;
+  dropQueuedClaim(id: number): Promise<void>;
+  scheduledDrafts(account: string, mailbox: string): Promise<ScheduledDraft[]>;
   setDraftAttachments(slot: string, attachments: DraftAttachment[]): Promise<void>;
   setOwnAddresses(account: string, emails: string[]): Promise<void>;
   avatar(email: string): Promise<{ source?: string; checkedAt: number } | undefined>;
@@ -200,7 +224,8 @@ export interface Core {
   connect(config: AccountConfig): Promise<MailSession>;
   // `autocrypt` announces the sender's OpenPGP key with this preference.
   sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring, autocrypt?: PreferEncrypt): Promise<ArrayBuffer>;
-  buildMessage(draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
+  // `sendAt` (Unix seconds) marks a draft any device sends once it is due.
+  buildMessage(draft: Draft, keyring: Keyring, sendAt?: number): Promise<ArrayBuffer>;
   // Returns the Setup Code, which is shown once and never kept.
   sendSetupMessage(config: AccountConfig, keyring: Keyring, prefer: PreferEncrypt): Promise<string>;
   importSetupMessage(raw: ArrayBuffer, address: string, code: string): { keys: Key[]; prefer: PreferEncrypt };

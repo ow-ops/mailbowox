@@ -1,3 +1,4 @@
+mod claim;
 mod search;
 mod sync;
 

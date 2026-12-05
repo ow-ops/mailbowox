@@ -204,6 +204,7 @@ mod tests {
             has_attachments: false,
             size: 10,
             category: crate::category::Category::Primary,
+            send_at: None,
             autocrypt: AutocryptSeen::Ignored,
         }
     }

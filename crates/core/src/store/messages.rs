@@ -12,8 +12,8 @@ use crate::{
     category::Category,
     error::CoreError,
     types::{
-        KnownMessage, MailItem, Mailbox, MessageRef, MessageSummary, Oldest, StoredMessage,
-        SyncResult, SyncState,
+        DraftRef, KnownMessage, MailItem, Mailbox, MessageRef, MessageSummary, Oldest,
+        ScheduledDraft, StoredMessage, SyncResult, SyncState,
     },
 };
 
@@ -483,6 +483,34 @@ impl MailStore {
                 })
             })
             .transpose()
+    }
+
+    /// The drafts of `mailbox` saved to be sent later, soonest first.
+    pub async fn scheduled_drafts(
+        &self,
+        account: String,
+        mailbox: String,
+    ) -> Result<Vec<ScheduledDraft>, CoreError> {
+        let rows = self
+            .rows(statement!(
+                "SELECT uid_validity, uid, json_extract(summary, '$.send_at') AS send_at FROM messages
+                 WHERE account = ? AND mailbox = ? AND send_at IS NOT NULL ORDER BY send_at",
+                account.as_str(),
+                mailbox.as_str()
+            ))
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(ScheduledDraft {
+                    draft: DraftRef {
+                        mailbox: mailbox.clone(),
+                        uid_validity: uint(row, 0)?,
+                        uid: uint(row, 1)?,
+                    },
+                    send_at: integer(row, 2)?,
+                })
+            })
+            .collect()
     }
 
     pub async fn unread_counts(&self, account: String) -> Result<HashMap<String, u32>, CoreError> {

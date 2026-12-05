@@ -9,16 +9,16 @@ use io_imap::types::{
     fetch::{MacroOrMessageDataItemNames, MessageDataItem, MessageDataItemName, Section},
     flag::{Flag, FlagFetch},
 };
-use mail_parser::{AddressList, HeaderName, MessageParser, MessageRef};
+use mail_parser::{AddressList, DateTime, HeaderName, MessageParser, MessageRef};
 
 use crate::{
-    autocrypt, category,
+    autocrypt, category, compose,
     types::{Address, AutocryptSeen, Flags, MessageSummary},
 };
 
 const PREVIEW_CHARS: usize = 200;
 const PREVIEW_BYTES: u32 = 2048;
-const HEADER_FIELDS: [&str; 13] = [
+const HEADER_FIELDS: [&str; 14] = [
     "DATE",
     "SUBJECT",
     "FROM",
@@ -32,6 +32,7 @@ const HEADER_FIELDS: [&str; 13] = [
     "CONTENT-TYPE",
     "CONTENT-TRANSFER-ENCODING",
     "AUTOCRYPT",
+    compose::SEND_AT,
 ];
 
 #[expect(
@@ -178,7 +179,13 @@ pub(crate) fn summary(items: &[MessageDataItem<'_>]) -> Option<MessageSummary> {
         has_attachments,
         size,
         category: message.map_or_default(category::classify),
+        send_at: message.and_then(send_at),
     })
+}
+
+fn send_at(message: MessageRef<'_>) -> Option<i64> {
+    let value = message.headers().get(compose::SEND_AT)?.value().as_text()?;
+    DateTime::parse_rfc822(value).map(|at| at.to_timestamp())
 }
 
 // Replies quote what they answer, so the quoted lines and the "On ..., Alice wrote:" line above
@@ -262,7 +269,7 @@ fn delivered_to(message: MessageRef<'_>) -> Vec<String> {
         .collect()
 }
 
-fn addresses(list: Option<AddressList<'_>>) -> Vec<Address> {
+pub(crate) fn addresses(list: Option<AddressList<'_>>) -> Vec<Address> {
     let Some(list) = list else {
         return Vec::new();
     };
@@ -386,6 +393,33 @@ mod tests {
     fn preview_of(raw: &[u8]) -> String {
         let message = MessageParser::new().parse(raw).unwrap();
         preview(message.root())
+    }
+
+    #[test]
+    fn a_draft_to_send_later_says_when_and_others_say_nothing() {
+        let draft = crate::types::Draft {
+            from: Address {
+                name: None,
+                email: "ada@example.org".to_owned(),
+            },
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            subject: "Plans".to_owned(),
+            text: "Friday".to_owned(),
+            html: None,
+            in_reply_to: None,
+            references: Vec::new(),
+            encrypt: false,
+            autocrypt: None,
+            attachments: Vec::new(),
+        };
+        let keyring = crate::types::Keyring::default();
+        for at in [Some(1_800_000_000), None] {
+            let raw = compose::build(&draft, &keyring, at).unwrap();
+            let message = MessageParser::new().parse(&raw).unwrap();
+            assert_eq!(send_at(message.root()), at);
+        }
     }
 
     #[test]

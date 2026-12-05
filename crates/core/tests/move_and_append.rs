@@ -30,6 +30,7 @@ async fn move_messages_lands_them_in_the_archive() {
     let raw = build_message(
         common::draft("bob", "alice", &subject, "x"),
         Keyring::default(),
+        None,
     )
     .expect("build");
     let uid = alice
@@ -95,6 +96,7 @@ async fn sent_copies_are_appended_with_their_uid() {
     let raw = build_message(
         common::draft("bob", "alice", &subject, "kept for the record"),
         Keyring::default(),
+        None,
     )
     .expect("build");
 
@@ -133,6 +135,7 @@ async fn stale_uids_cannot_change_mail_and_expunge_only_removes_the_requested_ui
             build_message(
                 common::draft("bob", "alice", &subject, "x"),
                 Keyring::default(),
+                None,
             )
             .unwrap(),
             Flags::default(),
@@ -146,6 +149,7 @@ async fn stale_uids_cannot_change_mail_and_expunge_only_removes_the_requested_ui
             build_message(
                 common::draft("bob", "alice", &common::unique("unrelated"), "x"),
                 Keyring::default(),
+                None,
             )
             .unwrap(),
             Flags {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import * as v from 'valibot';
 
 import type { Recipients } from './address';
@@ -21,7 +22,18 @@ export type LocalDraft = {
   // Drafts kept before the editor have text instead of html.
   text?: string;
   encrypt?: boolean;
+  inReplyTo?: string;
+  references?: string[];
 };
+
+export const draftAttachment = (filename: string, mimeType: string | undefined, data: ArrayBuffer): DraftAttachment => ({
+  // Unique across launches: a reopened draft brings back the keys it was kept with.
+  key: `picked/${randomUUID()}`,
+  filename,
+  mimeType: mimeType || 'application/octet-stream',
+  size: data.byteLength,
+  data,
+});
 
 type Returned = { draft: LocalDraft; attachments: DraftAttachment[] };
 

@@ -9,7 +9,11 @@ use crate::{
     pgp,
     sanitize::sanitize_html_with,
     smime::{self, Unwrapped},
-    types::{AttachmentInfo, Encryption, Gossip, Keyring, MessageBody, SignatureCheck},
+    summary,
+    types::{
+        AttachmentInfo, Draft, Encryption, Gossip, Keyring, MessageBody, OutgoingAttachment,
+        SignatureCheck,
+    },
 };
 
 pub(crate) fn message_body(
@@ -101,21 +105,73 @@ pub(crate) fn message_body(
 }
 
 pub(crate) fn attachment(raw: &[u8], index: u32, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
+    read(raw, keyring, |_, shown, _| {
+        let part = shown
+            .part(index)
+            .ok_or_else(|| CoreError::not_found(format!("no part {index}")))?;
+        Ok(part.decoded().into_owned())
+    })
+}
+
+/// A draft `compose::build` saved, back as the composer gave it.
+pub(crate) fn draft(raw: &[u8], keyring: &Keyring) -> Result<Draft, CoreError> {
+    read(raw, keyring, |message, shown, opened| {
+        let headers = message.root();
+        let shown = shown.root();
+        let from = summary::addresses(headers.from())
+            .into_iter()
+            .next()
+            .ok_or_else(|| CoreError::invalid("the draft has no sender"))?;
+        Ok(Draft {
+            from,
+            to: summary::addresses(headers.to()),
+            cc: summary::addresses(headers.cc()),
+            bcc: summary::addresses(headers.bcc()),
+            subject: headers.subject().unwrap_or_default().to_owned(),
+            text: shown.body_text(0).map_or_default(Into::into),
+            html: shown
+                .html_body()
+                .find(|part| matches!(part.kind(), PartKind::Html))
+                .and_then(|part| part.text())
+                .map(Into::into),
+            in_reply_to: headers
+                .in_reply_to()
+                .and_then(|ids| ids.first())
+                .map(str::to_owned),
+            references: headers
+                .references()
+                .map_or_default(|ids| ids.iter().map(str::to_owned).collect()),
+            encrypt: opened.encryption == Encryption::Decrypted,
+            autocrypt: None,
+            attachments: shown
+                .attachments()
+                .map(|part| {
+                    let info = info(&part);
+                    OutgoingAttachment {
+                        filename: info.filename.unwrap_or_default(),
+                        mime_type: info.mime_type,
+                        data: part.decoded().into_owned(),
+                    }
+                })
+                .collect(),
+        })
+    })
+}
+
+/// Hands `use_it` the message, what its keys show of it (itself, or what was
+/// encrypted or signed as one inside it) and how it was opened.
+fn read<T>(
+    raw: &[u8],
+    keyring: &Keyring,
+    use_it: impl FnOnce(&Message<'_>, &Message<'_>, &Opened) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
     let message = parse(raw)?;
     let opened = open(&message, keyring);
-    let inner;
-    let shown = match &opened.content {
-        Content::Same => &message,
-        Content::Inner(entity) => {
-            inner = parse(entity)?;
-            &inner
-        }
-        Content::Unreadable => return Err(CoreError::not_found("the message is encrypted")),
-    };
-    let part = shown
-        .part(index)
-        .ok_or_else(|| CoreError::not_found(format!("no part {index}")))?;
-    Ok(part.decoded().into_owned())
+    match &opened.content {
+        Content::Same => use_it(&message, &message, &opened),
+        Content::Inner(entity) => use_it(&message, &parse(entity)?, &opened),
+        Content::Unreadable => Err(CoreError::not_found("the message is encrypted")),
+    }
 }
 
 pub(crate) fn parse(raw: &[u8]) -> Result<Message<'_>, CoreError> {

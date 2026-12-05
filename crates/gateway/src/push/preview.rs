@@ -194,6 +194,7 @@ pub(super) mod tests {
             size: 0,
 
             category: mailbowox_core::Category::Primary,
+            send_at: None,
             autocrypt: mailbowox_core::AutocryptSeen::Ignored,
         }
     }

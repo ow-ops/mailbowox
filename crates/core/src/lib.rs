@@ -276,14 +276,19 @@ pub fn import_setup_message(
 }
 
 /// Builds the raw message without sending it, for saving drafts; an
-/// encrypted one is encrypted to `keyring`'s secret keys only.
+/// encrypted one is encrypted to `keyring`'s secret keys only. `send_at`
+/// (Unix seconds) marks a draft any device sends once it is due.
 #[uniffi::export]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands records over by value"
 )]
-pub fn build_message(draft: Draft, keyring: Keyring) -> Result<Vec<u8>, CoreError> {
-    compose::build(&draft, &keyring)
+pub fn build_message(
+    draft: Draft,
+    keyring: Keyring,
+    send_at: Option<i64>,
+) -> Result<Vec<u8>, CoreError> {
+    compose::build(&draft, &keyring, send_at)
 }
 
 /// Address book home URL, or `None` when the account has no contact service.

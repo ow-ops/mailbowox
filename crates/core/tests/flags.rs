@@ -11,6 +11,7 @@ async fn set_flags_adds_and_removes_only_the_named_flags() {
     let raw = build_message(
         common::draft("bob", "alice", &subject, "x"),
         Keyring::default(),
+        None,
     )
     .expect("build");
     let alice = common::connect("alice").await;

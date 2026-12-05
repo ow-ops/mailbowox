@@ -1,17 +1,32 @@
 import { useQuery } from '@tanstack/react-query';
+import { getRandomBytes } from 'expo-crypto';
 import { useEffect } from 'react';
 import { createStore, useStore } from 'zustand';
 
 import { getAccount } from '@/accounts/store';
 import type { Draft } from '@/core';
 import { useAppActive } from '@/hooks/use-app-active';
+import { readItem, writeItem } from '@/utils/kv';
 import { isOnline, useOnline } from '@/utils/network';
 
 import { coreErrorKind, isUnconfirmed, restoreError, storeError } from '@/core/errors';
 import { invalidateMail } from '@/utils/query-client';
 import { deliver } from './send';
+import { withSession } from './session';
 import { mailStore } from './store';
 import { useSyncErrors } from './sync';
+
+const CLAIM_KEYWORD = 'outbox.claimKeyword';
+
+// This device's claim on a draft to send later. The same every time, so a restarted device knows its claims;
+// lowercase, as servers may lowercase keywords.
+export function claimKeyword() {
+  const kept = readItem(CLAIM_KEYWORD);
+  if (kept) return kept;
+  const made = `$mbxsend-${Array.from(getRandomBytes(8), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  writeItem(CLAIM_KEYWORD, made);
+  return made;
+}
 
 const FIRST_RETRY = 30_000;
 const LAST_RETRY = 10 * 60_000;
@@ -46,8 +61,13 @@ export async function releaseMessage(id: number) {
   await flushOutbox();
 }
 
+// A message to send later leaves Drafts with it, so no device sends it.
 export async function cancelQueued(id: number) {
-  await (await mailStore()).removeQueued(id);
+  const store = await mailStore();
+  const queued = await store.queuedMessage(id);
+  const claim = queued?.claim;
+  if (claim) await withSession(queued.account, (s) => s.takeDraft(claim, claimKeyword()));
+  await store.removeQueued(id);
   letGo(id);
   invalidateMail();
 }
@@ -70,6 +90,8 @@ export function flushOutbox() {
   return flushing;
 }
 
+const LEFT_DRAFTS = storeError({ tag: 'LeftDrafts', message: 'the draft left Drafts before this device sent it' });
+
 async function run() {
   const store = await mailStore();
   for (const { id } of await store.queuedMessages()) {
@@ -82,6 +104,19 @@ async function run() {
     try {
       const attachments = await store.queuedAttachments(id);
       await store.setQueuedError(id, INTERRUPTED);
+      // A message to send later goes out only once its draft is removed under this device's claim.
+      const { claim } = queued;
+      if (claim) {
+        const taken = await withSession(queued.account, (s) => s.takeDraft(claim, claimKeyword()));
+        if (taken !== 'held') {
+          // Taken: another device holds it now, and sends it.
+          if (taken === 'taken') await store.removeQueued(id);
+          else await store.setQueuedError(id, LEFT_DRAFTS);
+          invalidateMail();
+          continue;
+        }
+        await store.dropQueuedClaim(id);
+      }
       await deliver(getAccount(queued.account), { ...queued.draft, attachments });
       sent = true;
     } catch (error) {
@@ -102,7 +137,9 @@ async function run() {
 
 // For a message whose sending went unconfirmed, once the user has checked it didn't arrive.
 export async function sendAgain(id: number) {
-  await (await mailStore()).setQueuedError(id, null);
+  const store = await mailStore();
+  await store.dropQueuedClaim(id);
+  await store.setQueuedError(id, null);
   invalidateMail();
   // A run already going may have passed over it.
   await flushing;

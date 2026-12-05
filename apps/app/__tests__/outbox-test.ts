@@ -3,10 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { createElement, type ReactNode } from 'react';
 
 import type { Draft } from '@/core';
-import i18n from '@/i18n';
+import i18n, { t } from '@/i18n';
 import { store } from '../jest/mail-store';
 import { explainSendError, restoreError } from '@/core/errors';
 import { cancelQueued, flushOutbox, holdMessage, releaseMessage, sendAgain, useFlushOutbox } from '@/mail/outbox';
+import { withSession } from '@/mail/session';
 import { isOnline } from '@/utils/network';
 
 jest.mock('@/mail/store', () => jest.requireActual('../jest/mail-store'));
@@ -14,6 +15,10 @@ jest.mock('@/utils/network', () => ({ isOnline: jest.fn(() => true), useOnline: 
 jest.mock('@/utils/query-client', () => ({ invalidateMail: jest.fn() }));
 jest.mock('@/hooks/use-app-active', () => ({ useAppActive: () => true }));
 jest.mock('@/mail/session', () => ({ withSession: jest.fn() }));
+jest.mock('@/utils/kv', () => {
+  const items = new Map<string, string>();
+  return { readItem: (key: string) => items.get(key) ?? null, writeItem: (key: string, value: string) => void items.set(key, value) };
+});
 jest.mock('@/mail/sync', () => ({ syncMailbox: jest.fn(), useSyncErrors: () => ({}) }));
 jest.mock('@/accounts/store', () => ({
   accountConfig: async () => ({}),
@@ -278,5 +283,59 @@ describe('cancelQueued', () => {
     await flushOutbox();
 
     expect(core.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a message to send later', () => {
+  const claim = { mailbox: 'Drafts', uidValidity: 7, uid: 3 };
+  const takeDraft = jest.fn();
+  beforeEach(() => {
+    takeDraft.mockReset();
+    jest.mocked(withSession).mockImplementation(async (_account, run) => run({ takeDraft } as never));
+    core.sendMessage.mockResolvedValue(new Uint8Array());
+  });
+
+  it('goes out once its draft is removed under the claim of this device, which it then drops', async () => {
+    takeDraft.mockResolvedValue('held');
+    await store.enqueue('a', draft('later'), null, claim);
+
+    await flushOutbox();
+
+    expect(takeDraft).toHaveBeenCalledWith(claim, expect.stringMatching(/^\$mbxsend-[0-9a-f]{16}$/));
+    expect(core.sendMessage).toHaveBeenCalledTimes(1);
+    expect(await subjects()).toEqual([]);
+  });
+
+  it('is left to the device that took the draft over', async () => {
+    takeDraft.mockResolvedValue('taken');
+    await store.enqueue('a', draft('later'), null, claim);
+
+    await flushOutbox();
+
+    expect(core.sendMessage).not.toHaveBeenCalled();
+    expect(await subjects()).toEqual([]);
+  });
+
+  it('takes its draft out of Drafts when cancelled, so no device sends it', async () => {
+    takeDraft.mockResolvedValue('held');
+    const id = await store.enqueue('a', draft('later'), null, claim);
+
+    await cancelQueued(id);
+
+    expect(takeDraft).toHaveBeenCalledWith(claim, expect.any(String));
+    expect(await subjects()).toEqual([]);
+  });
+
+  it('waits for the user when its draft left Drafts some other way, and then goes out', async () => {
+    takeDraft.mockResolvedValue('gone');
+    const id = await store.enqueue('a', draft('later'), null, claim);
+
+    await flushOutbox();
+    expect(core.sendMessage).not.toHaveBeenCalled();
+    expect(summaryOf((await store.queuedMessage(id))!.error)).toBe(t('mail.outbox.errors.leftDrafts'));
+
+    await sendAgain(id);
+    expect(core.sendMessage).toHaveBeenCalledTimes(1);
+    expect(takeDraft).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,7 +41,8 @@
     "keyless": "Aucune clé enregistrée pour {{list}}. Ajoutez leur clé, retirez-les, ou désactivez le chiffrement."
   },
   "errors": {
-    "noDrafts": "Ce compte n’a pas de boîte Brouillons."
+    "noDrafts": "Ce compte n’a pas de boîte Brouillons.",
+    "cannotSchedule": "Le serveur de ce compte ne peut pas garder de messages à envoyer plus tard."
   },
   "quote": {
     "wrote": "Le {{date}}, {{name}} a écrit :",
@@ -63,5 +64,19 @@
     "link": "Lien",
     "url": "Adresse du lien",
     "addLink": "Ajouter le lien"
+  },
+  "sendLater": "Envoyer plus tard",
+  "scheduled": "Programmé pour {{time}}",
+  "later": {
+    "title": "Envoyer plus tard",
+    "laterToday": "Ce soir",
+    "tomorrow": "Demain matin",
+    "monday": "Lundi matin",
+    "pick": "Choisir une date et une heure",
+    "date": "Date",
+    "time": "Heure",
+    "schedule": "Programmer",
+    "past": "Choisissez un moment à venir.",
+    "note": "Celui de vos appareils qui est ouvert à ce moment l’envoie. Si aucun ne l’est, il part dès que l’un s’ouvre."
   }
 }

@@ -46,7 +46,7 @@ proptest! {
                 mime_type: "application/octet-stream".into(),
                 data: data.clone(),
             }],
-        }, Keyring::default()).unwrap();
+        }, Keyring::default(), None).unwrap();
 
         let body = message_body(1, &raw, false, &Keyring::default()).unwrap();
         prop_assert_eq!(body.text.as_deref().map(str::trim_end), Some(text.as_str()));

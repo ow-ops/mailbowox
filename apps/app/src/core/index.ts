@@ -4,6 +4,7 @@ import type {
   AccountConfig,
   AuthMethod,
   Category,
+  Claim,
   ListFilter,
   Core,
   DiscoveredSettings,
@@ -59,12 +60,14 @@ const fromSummary = (summary: native.MessageSummary): MessageSummary => ({
   ...summary,
   date: Number(summary.date),
   category: fromCategory(summary.category),
+  sendAt: summary.sendAt === undefined ? undefined : Number(summary.sendAt),
 });
 const toSummary = (summary: MessageSummary): native.MessageSummary => ({
   ...summary,
   autocrypt: new native.AutocryptSeen.Ignored(),
   date: BigInt(summary.date),
   category: toCategory(summary.category),
+  sendAt: summary.sendAt === undefined ? undefined : BigInt(summary.sendAt),
 });
 const toFilter = (filter: ListFilter): native.ListFilter => ({
   ...filter,
@@ -169,11 +172,20 @@ function wrap(session: native.MailSessionLike): MailSession {
     append: (mailbox, raw, flags) => session.append(mailbox, raw, { ...noFlags, ...flags }),
     waitForChanges: (mailbox, timeoutSecs) => session.waitForChanges(mailbox, timeoutSecs),
     findSetupMessage: (address) => session.findSetupMessage(address),
+    canSchedule: (mailbox) => session.canSchedule(mailbox),
+    claimDraft: async ({ mailbox, uidValidity, uid }, keyword, takeOver) =>
+      fromClaim(await session.claimDraft(mailbox, uidValidity, uid, keyword, takeOver)),
+    takeDraft: async ({ mailbox, uidValidity, uid }, keyword) =>
+      fromClaim(await session.takeDraft(mailbox, uidValidity, uid, keyword)),
+    releaseDraft: ({ mailbox, uidValidity, uid }, keyword) => session.releaseDraft(mailbox, uidValidity, uid, keyword),
+    openDraft: ({ mailbox, uidValidity, uid }, keyring) => session.openDraft(mailbox, uidValidity, uid, keyring),
     logout: () => session.logout(),
   });
   natives.set(wrapped, session);
   return wrapped;
 }
+
+const fromClaim = (claim: native.Claim) => uncapitalize(native.Claim[claim]) as Claim;
 
 const fromQueued = (queued: native.QueuedMessage): QueuedMessage => ({
   ...queued,
@@ -248,7 +260,7 @@ function wrapStore(store: native.MailStoreLike): MailStore {
     contacts: (words) => store.contacts(words),
     contactAddresses: () => store.contactAddresses(),
     contact: (account, href) => store.contact(account, href),
-    enqueue: async (account, draft, error) => Number(await store.enqueue(account, draft, error ?? undefined)),
+    enqueue: async (account, draft, error, claim) => Number(await store.enqueue(account, draft, error ?? undefined, claim)),
     queuedMessages: async () => (await store.queuedMessages()).map(fromQueued),
     queuedMessage: async (id) => {
       const found = await store.queuedMessage(BigInt(id));
@@ -257,6 +269,9 @@ function wrapStore(store: native.MailStoreLike): MailStore {
     queuedAttachments: (id) => store.queuedAttachments(BigInt(id)),
     removeQueued: (id) => store.removeQueued(BigInt(id)),
     setQueuedError: (id, error) => store.setQueuedError(BigInt(id), error ?? undefined),
+    dropQueuedClaim: (id) => store.dropQueuedClaim(BigInt(id)),
+    scheduledDrafts: async (account, mailbox) =>
+      (await store.scheduledDrafts(account, mailbox)).map(({ draft, sendAt }) => ({ draft, sendAt: Number(sendAt) })),
     setDraftAttachments: (slot, attachments) =>
       store.setDraftAttachments(slot, attachments.map((a) => ({ ...a, size: BigInt(a.size) }))),
     setOwnAddresses: (account, emails) => store.setOwnAddresses(account, emails),
@@ -278,7 +293,8 @@ export const core = explainErrors<Core>({
   connect: async (config) => wrap(await native.MailSession.connect(toConfig(config))),
   sendMessage: (config, draft, keyring, autocrypt) =>
     native.sendMessage(toConfig(config), { ...draft, autocrypt: autocrypt && native.PreferEncrypt[capitalize(autocrypt)] }, keyring),
-  buildMessage: async (draft, keyring) => native.buildMessage(draft, keyring),
+  buildMessage: async (draft, keyring, sendAt) =>
+    native.buildMessage(draft, keyring, sendAt === undefined ? undefined : BigInt(sendAt)),
   configureRelay: (url, token) => native.configureRelay(url, token),
   htmlToText: (html) => native.htmlToText(html),
   mailboxDisplayName: (name) => native.mailboxDisplayName(name),

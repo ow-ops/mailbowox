@@ -40,7 +40,8 @@
     "errors": {
       "invalid": "Une partie du message n’est pas valide.",
       "unconfirmed": "La connexion a été coupée avant que le serveur ne confirme l'envoi. Renvoyez-le seulement si les destinataires ne l'ont pas reçu.",
-      "refused": "Le serveur ne l’a pas accepté."
+      "refused": "Le serveur ne l’a pas accepté.",
+      "leftDrafts": "Il a quitté les brouillons avant que cet appareil ne l'envoie : un autre de vos appareils l'a peut-être fait. Renvoyez-le seulement si les destinataires ne l'ont pas reçu."
     }
   },
   "row": {
@@ -54,7 +55,8 @@
     "hasAttachments": "Contient des pièces jointes",
     "flagged": "Suivi",
     "remoteBlocked": "Images distantes bloquées",
-    "account": "Compte {{label}}"
+    "account": "Compte {{label}}",
+    "scheduled": "Programmé pour {{time}}"
   },
   "actions": {
     "archive": "Archiver",
@@ -203,5 +205,14 @@
     "delimiter": "Un nom de dossier ne peut pas contenir « {{delimiter}} ».",
     "deleteConfirm": "Supprimer « {{name}} » et tous les messages qu’il contient ?",
     "deleteLabelConfirm": "Supprimer le libellé « {{name}} » ? Ses messages restent dans Tous les messages."
+  },
+  "scheduled": {
+    "notice": "Envoi programmé {{time}}.",
+    "overdue": "Prévu {{time}} et pas encore envoyé : aucun de vos appareils ne l’a envoyé.",
+    "sendNow": "Envoyer maintenant",
+    "edit": "Modifier",
+    "editLabel": "Annuler l’envoi programmé et modifier",
+    "taken": "Un autre de vos appareils envoie ce message.",
+    "gone": "Ce message n’est plus dans les brouillons."
   }
 }

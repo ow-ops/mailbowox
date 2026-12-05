@@ -36,6 +36,7 @@ async fn search_matches_subject_sender_and_body_words() {
     let raw = build_message(
         common::draft("bob", "alice", &subject, "the parcel left the depot"),
         Keyring::default(),
+        None,
     )
     .expect("build");
     let uid = alice
@@ -74,6 +75,7 @@ async fn search_lists_newest_first() {
         let raw = build_message(
             common::draft("bob", "alice", &format!("{word} {n}"), "x"),
             Keyring::default(),
+            None,
         )
         .expect("build");
         let uid = alice

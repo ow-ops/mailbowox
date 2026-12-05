@@ -15,10 +15,19 @@ import { replyPrefill, type ReplyMode } from '@/mail/reply';
 import { useMailView } from '@/mail/view';
 import { fullTime } from '@/utils/time';
 
-type Params = { mode?: ReplyMode; account?: string; mailbox?: string; uid?: string; uidValidity?: string; to?: string };
+// `slot` opens a draft taken back from Drafts.
+type Params = {
+  mode?: ReplyMode;
+  account?: string;
+  mailbox?: string;
+  uid?: string;
+  uidValidity?: string;
+  to?: string;
+  slot?: string;
+};
 
 export default function ComposeScreen() {
-  const { mode, account, mailbox, uid, uidValidity, to } = useLocalSearchParams<Params>();
+  const { mode, account, mailbox, uid, uidValidity, to, slot } = useLocalSearchParams<Params>();
   const accounts = useAccounts();
   const view = useMailView();
   if (mode && account && mailbox && uid) {
@@ -26,7 +35,7 @@ export default function ComposeScreen() {
   }
   // A contact opens the composer from the account it belongs to.
   const sender = senders(accounts).find((s) => s.account === account) ?? newMessageSender(accounts, view, getLastFrom());
-  return <Composer sender={sender} recipient={to ? { email: to } : undefined} />;
+  return <Composer sender={sender} recipient={to ? { email: to } : undefined} slot={slot} />;
 }
 
 function ReplyComposer({ mode, message }: { mode: ReplyMode; message: MessageRef }) {

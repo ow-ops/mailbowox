@@ -41,7 +41,8 @@
     "keyless": "No saved key for {{list}}. Add their key, remove them, or turn encryption off."
   },
   "errors": {
-    "noDrafts": "This account has no Drafts mailbox."
+    "noDrafts": "This account has no Drafts mailbox.",
+    "cannotSchedule": "This account's server can't keep messages to send later."
   },
   "quote": {
     "wrote": "On {{date}}, {{name}} wrote:",
@@ -63,5 +64,19 @@
     "link": "Link",
     "url": "Link address",
     "addLink": "Add link"
+  },
+  "sendLater": "Send later",
+  "scheduled": "Scheduled for {{time}}",
+  "later": {
+    "title": "Send later",
+    "laterToday": "This evening",
+    "tomorrow": "Tomorrow morning",
+    "monday": "Monday morning",
+    "pick": "Pick a date and time",
+    "date": "Date",
+    "time": "Time",
+    "schedule": "Schedule",
+    "past": "Pick a time to come.",
+    "note": "Whichever of your devices is open then sends it. If none is, it goes out once one opens."
   }
 }

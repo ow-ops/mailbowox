@@ -18,7 +18,7 @@ import { messageParams, type Conversation, type MailItem, type StoredItem } from
 import { useBlockedCount, useRoleMailbox } from '@/mail/queries';
 import { conversationKey, startSelecting, toggleSelected } from '@/mail/selection';
 import { highlight as highlightText } from '@/utils/text';
-import { listTime } from '@/utils/time';
+import { laterTime, listTime } from '@/utils/time';
 
 type Props = {
   conversation: Conversation;
@@ -62,6 +62,7 @@ export function MessageRow({
   const theme = useTheme();
   const actions = useMessageActions(conversation);
   const trash = useRoleMailbox(conversation.latest.account, 'trash');
+  const drafts = useRoleMailbox(conversation.latest.account, 'drafts');
   const key = conversationKey(conversation);
   const { latest: item, messages, inView } = conversation;
   const { summary } = item;
@@ -74,7 +75,9 @@ export function MessageRow({
     t('mail.row.nobody');
   const person = (byRecipient ? summary.to : summary.from)[0];
   const subject = summary.subject || t('mail.row.noSubject');
-  const time = listTime(summary.date);
+  // A draft to send later shows when it goes out; a copy moved out of Drafts is no longer sent.
+  const sendAt = item.mailbox === drafts ? summary.sendAt : undefined;
+  const time = sendAt === undefined ? listTime(summary.date) : laterTime(sendAt);
   const blocked = (useBlockedCount(item).data ?? 0) > 0;
 
   const label = [
@@ -83,7 +86,7 @@ export function MessageRow({
     count > 1 && t('mail.row.messages', { count }),
     subject,
     summary.preview,
-    time,
+    sendAt === undefined ? time : t('mail.row.scheduled', { time }),
     hasAttachments && t('mail.row.hasAttachments'),
     flagged && t('mail.row.flagged'),
     blocked && t('mail.row.remoteBlocked'),
@@ -183,6 +186,9 @@ export function MessageRow({
                 )}
               </View>
               {account && <AccountMark account={account} />}
+              {sendAt !== undefined && (
+                <SymbolView name={{ ios: 'clock', android: 'schedule', web: 'schedule' }} size={14} tintColor={theme.muted} />
+              )}
               <ThemedText type="meta">{time}</ThemedText>
             </View>
             <View style={styles.line}>

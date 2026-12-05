@@ -6,10 +6,10 @@ use super::{
 };
 use crate::{
     error::CoreError,
-    types::{Draft, DraftAttachment, OutgoingAttachment, QueuedMessage},
+    types::{Draft, DraftAttachment, DraftRef, OutgoingAttachment, QueuedMessage},
 };
 
-const QUEUED: &str = "SELECT id, account, queued_at, error, draft FROM outbox";
+const QUEUED: &str = "SELECT id, account, queued_at, error, draft, claim FROM outbox";
 
 fn queued(row: &[Value]) -> Result<QueuedMessage, CoreError> {
     Ok(QueuedMessage {
@@ -18,6 +18,7 @@ fn queued(row: &[Value]) -> Result<QueuedMessage, CoreError> {
         queued_at: integer(row, 2)?,
         error: row.get(3).and_then(Value::as_str).map(str::to_owned),
         draft: parse(text(row, 4)?)?,
+        claim: row.get(5).and_then(Value::as_str).map(parse).transpose()?,
     })
 }
 
@@ -37,13 +38,15 @@ impl MailStore {
         account: String,
         draft: Draft,
         error: Option<String>,
+        claim: Option<DraftRef>,
     ) -> Result<i64, CoreError> {
         let mut statements = vec![statement!(
-            "INSERT INTO outbox (account, queued_at, draft, error) VALUES (?, ?, ?, ?) RETURNING id",
+            "INSERT INTO outbox (account, queued_at, draft, error, claim) VALUES (?, ?, ?, ?, ?) RETURNING id",
             account,
             now(),
             json(&draft)?,
-            error
+            error,
+            claim.as_ref().map(json).transpose()?
         )];
         for (position, attachment) in draft.attachments.into_iter().enumerate() {
             statements.push(statement!(
@@ -99,6 +102,16 @@ impl MailStore {
         self.rows(statement!("DELETE FROM outbox WHERE id = ?", id))
             .await
             .map(drop)
+    }
+
+    /// Once its draft is out of the mailbox, or when the user sends it again.
+    pub async fn drop_queued_claim(&self, id: i64) -> Result<(), CoreError> {
+        self.rows(statement!(
+            "UPDATE outbox SET claim = NULL WHERE id = ?",
+            id
+        ))
+        .await
+        .map(drop)
     }
 
     /// The mark that keeps a message from being sent twice lands on its own, never undone with another write.
@@ -159,7 +172,7 @@ impl MailStore {
 
 #[cfg(test)]
 mod tests {
-    use crate::types::{Address, Draft, DraftAttachment, OutgoingAttachment};
+    use crate::types::{Address, Draft, DraftAttachment, DraftRef, OutgoingAttachment};
 
     fn draft(attachments: Vec<OutgoingAttachment>) -> Draft {
         Draft {
@@ -192,8 +205,13 @@ mod tests {
             mime_type: "text/plain".to_owned(),
             data: vec![1, 2, 3],
         };
+        let claimed = DraftRef {
+            mailbox: "Drafts".to_owned(),
+            uid_validity: 7,
+            uid: 3,
+        };
         let first = store
-            .enqueue("a".to_owned(), draft(vec![file.clone()]), None)
+            .enqueue("a".to_owned(), draft(vec![file.clone()]), None, None)
             .await
             .unwrap();
         let second = store
@@ -201,6 +219,7 @@ mod tests {
                 "a".to_owned(),
                 draft(Vec::new()),
                 Some("refused".to_owned()),
+                Some(claimed.clone()),
             )
             .await
             .unwrap();
@@ -213,7 +232,16 @@ mod tests {
         );
         assert_eq!(queued[0].draft, draft(Vec::new()));
         assert_eq!(queued[1].error.as_deref(), Some("refused"));
+        assert_eq!(
+            (&queued[0].claim, &queued[1].claim),
+            (&None, &Some(claimed))
+        );
         assert_eq!(store.queued_attachments(first).await.unwrap(), [file]);
+        store.drop_queued_claim(second).await.unwrap();
+        assert_eq!(
+            store.queued_message(second).await.unwrap().unwrap().claim,
+            None
+        );
 
         store
             .set_queued_error(first, Some("unconfirmed".to_owned()))

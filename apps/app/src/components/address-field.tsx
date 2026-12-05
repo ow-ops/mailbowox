@@ -5,15 +5,12 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { ThemedText, textStyles } from '@/components/themed-text';
 import { useContactAddresses } from '@/contacts/queries';
 import { suggest } from '@/contacts/suggest';
-import type { Address } from '@/core';
 import { frameless, Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addressName, isEmail, parseAddresses, type Recipients } from '@/mail/address';
 import { useSeenAddresses } from '@/mail/queries';
 
 // What the user has typed but not yet turned into a chip still counts as recipients.
-
-export const emptyRecipients = (list: Address[] = []): Recipients => ({ list, text: '' });
 
 export const allRecipients = ({ list, text }: Recipients) => [...list, ...parseAddresses(text)];
 

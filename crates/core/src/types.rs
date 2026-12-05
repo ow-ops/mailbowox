@@ -116,6 +116,9 @@ pub struct MessageSummary {
     /// moved in a category of their own before it.
     #[serde(default)]
     pub category: crate::category::Category,
+    /// Unix seconds: a draft saved to be sent later, and when.
+    #[serde(default)]
+    pub send_at: Option<i64>,
     /// What the message says of its sender's Autocrypt key, when synced.
     #[serde(skip)]
     pub autocrypt: AutocryptSeen,
@@ -386,6 +389,17 @@ pub struct Draft {
     pub attachments: Vec<OutgoingAttachment>,
 }
 
+/// How a device's claim on a draft to send later went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Claim {
+    /// This device alone has it.
+    Held,
+    /// Another device has it, or is removing it.
+    Taken,
+    /// No longer in the mailbox.
+    Gone,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum OAuthProvider {
     Microsoft,
@@ -579,6 +593,23 @@ pub struct QueuedMessage {
     pub queued_at: i64,
     pub error: Option<String>,
     pub draft: Draft,
+    /// The draft this device claimed to send later, still in its mailbox.
+    pub claim: Option<DraftRef>,
+}
+
+/// A draft in one of the account's mailboxes.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
+pub struct DraftRef {
+    pub mailbox: String,
+    pub uid_validity: u32,
+    pub uid: u32,
+}
+
+/// A draft saved to be sent later; `send_at` in Unix seconds.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ScheduledDraft {
+    pub draft: DraftRef,
+    pub send_at: i64,
 }
 
 /// An attachment of a composer's local draft. One that was still downloading

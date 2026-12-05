@@ -1,5 +1,4 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { randomUUID } from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
@@ -12,7 +11,7 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getAccount, useAccounts } from '@/accounts/store';
-import { AddressField, allRecipients, emptyRecipients } from '@/components/address-field';
+import { AddressField, allRecipients } from '@/components/address-field';
 import { Button } from '@/components/button';
 import { FormatBar, RichBody, useRichEditor } from '@/components/rich-body';
 import { SenderPicker } from '@/components/sender-picker';
@@ -22,7 +21,7 @@ import { ColumnWidth, frameless, Hairline, Press, Radius, Spacing, TouchTarget }
 import { useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { useTheme } from '@/hooks/use-theme';
-import { isEmail } from '@/mail/address';
+import { emptyRecipients, isEmail } from '@/mail/address';
 import { mailStore } from '@/mail/store';
 import { explainError } from '@/core/errors';
 import { senders, setLastFrom, type Sender } from '@/mail/from';
@@ -30,29 +29,30 @@ import { messageParams, type MessageRef } from '@/mail/refs';
 import { fetchForwarded } from '@/mail/forward';
 import type { Prefill, ReplyMode } from '@/mail/reply';
 import { startHtml, textToHtml } from '@/mail/rich';
-import { handBack, readLocalDraft, removeLocalDraft, takeBack, writeLocalDraft, type LocalDraft } from '@/mail/local-drafts';
+import { draftAttachment, handBack, readLocalDraft, removeLocalDraft, takeBack, writeLocalDraft, type LocalDraft } from '@/mail/local-drafts';
 import { encryptionPlan, saveDraft } from '@/mail/send';
+import { askSendTime, scheduleMessage } from '@/mail/send-later';
 import { sendWithUndo } from '@/mail/undo-send';
 import { ask } from '@/utils/dialog';
 import { formatSize } from '@/utils/size';
+import { laterTime } from '@/utils/time';
 import { showError, showToast } from '@/utils/toast';
 
 // `original` is the message replied to or forwarded, where forwarded attachments come from.
-type ComposerProps = { sender: Sender; mode?: ReplyMode; prefill?: Prefill; original?: MessageRef; recipient?: Address };
+// `slot` keeps a draft taken back from Drafts apart from the others.
+type ComposerProps = {
+  sender: Sender;
+  mode?: ReplyMode;
+  prefill?: Prefill;
+  original?: MessageRef;
+  recipient?: Address;
+  slot?: string;
+};
 
 // Long enough to skip most keystrokes, short enough that a crash loses little.
 const AUTOSAVE_DELAY = 500;
 
 const forwardKey = (info: AttachmentInfo) => `forward/${info.index}`;
-
-const attachment = (filename: string, mimeType: string | undefined, data: ArrayBuffer): DraftAttachment => ({
-  // Unique across launches: a reopened draft brings back the keys it was kept with.
-  key: `picked/${randomUUID()}`,
-  filename,
-  mimeType: mimeType || 'application/octet-stream',
-  size: data.byteLength,
-  data,
-});
 
 // iOS hands HEIC photos over as JPEG in its compatible mode; the name follows the format it got.
 async function pickPhotos(): Promise<DraftAttachment[]> {
@@ -67,7 +67,7 @@ async function pickPhotos(): Promise<DraftAttachment[]> {
       const jpeg = asset.mimeType === 'image/jpeg';
       const name = asset.fileName ?? `photo-${i + 1}.jpg`;
       const filename = jpeg ? name.replace(/\.(heic|heif)$/i, '.jpg') : name;
-      return attachment(filename, asset.mimeType, await new File(asset.uri).arrayBuffer());
+      return draftAttachment(filename, asset.mimeType, await new File(asset.uri).arrayBuffer());
     }),
   );
 }
@@ -77,20 +77,20 @@ async function pickAttachments(): Promise<DraftAttachment[]> {
   if (result.canceled) return [];
   return Promise.all(
     result.assets.map(async (asset) =>
-      attachment(asset.name, asset.mimeType, await (asset.file ? asset.file.arrayBuffer() : new File(asset.uri).arrayBuffer())),
+      draftAttachment(asset.name, asset.mimeType, await (asset.file ? asset.file.arrayBuffer() : new File(asset.uri).arrayBuffer())),
     ),
   );
 }
 
-export function Composer({ sender: initialSender, mode, prefill, original, recipient }: ComposerProps) {
+export function Composer({ sender: initialSender, mode, prefill, original, recipient, slot: given }: ComposerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const accounts = useAccounts();
   const choices = senders(accounts);
-  const slot = original
-    ? `${mode}/${original.account}/${original.mailbox}/${original.uid}`
-    : `new/${recipient?.email ?? ''}`;
+  const slot =
+    given ??
+    (original ? `${mode}/${original.account}/${original.mailbox}/${original.uid}` : `new/${recipient?.email ?? ''}`);
   // A message taken back with Undo comes with its attachments; a draft kept on the device reads them below.
   const [returned] = useState(() => takeBack(slot));
   const [saved] = useState(() => returned?.draft ?? readLocalDraft(slot));
@@ -104,6 +104,11 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const [showCopies, setShowCopies] = useState(() => allRecipients(cc).length + allRecipients(bcc).length > 0);
   const [subject, setSubject] = useState(saved?.subject ?? prefill?.subject ?? '');
   const [encrypt, setEncrypt] = useState(saved?.encrypt ?? prefill?.encrypt ?? false);
+  // What the message answers: kept with the draft, which may have been taken back from Drafts.
+  const [thread] = useState(() => ({
+    inReplyTo: saved?.inReplyTo ?? prefill?.inReplyTo,
+    references: saved?.references ?? prefill?.references ?? [],
+  }));
   // A draft kept with encryption on or off keeps that choice over what the recipients' apps ask for.
   const encryptChosen = useRef(saved?.encrypt !== undefined);
   const account = accounts.find((a) => a.id === sender.account);
@@ -137,13 +142,13 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   useEffect(() => {
     if (!touched) return;
-    unsaved.current = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt };
+    unsaved.current = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt, ...thread };
     const timer = setTimeout(() => {
       if (unsaved.current) writeLocalDraft(slot, unsaved.current);
       unsaved.current = null;
     }, AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [slot, touched, sender, to, cc, bcc, subject, html, encrypt]);
+  }, [slot, touched, sender, to, cc, bcc, subject, html, encrypt, thread]);
 
   // Leaving by a gesture or the browser skips Cancel, so the last keystrokes are written on the way out.
   useEffect(
@@ -254,8 +259,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
     subject,
     text: core.htmlToText(html),
     html,
-    inReplyTo: prefill?.inReplyTo,
-    references: prefill?.references ?? [],
+    ...thread,
     encrypt,
     attachments: attachments.flatMap(({ filename, mimeType, data }): OutgoingAttachment[] =>
       data ? [{ filename, mimeType, data }] : [],
@@ -270,7 +274,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   const send = useMutation({
     mutationFn: () => {
-      const local: LocalDraft = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt };
+      const local: LocalDraft = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt, ...thread };
       const files = attachments;
       return sendWithUndo(sender.account, draft(), () => {
         handBack(slot, local, files);
@@ -293,6 +297,14 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
     },
   });
 
+  const schedule = useMutation({
+    mutationFn: (sendAt: number) => scheduleMessage(getAccount(sender.account), draft(), sendAt),
+    onSuccess: (_, sendAt) => {
+      showToast(t('compose.scheduled', { time: laterTime(sendAt) }));
+      close();
+    },
+  });
+
   const attach = useMutation({
     mutationFn: (from: 'files' | 'photos') => (from === 'photos' ? pickPhotos() : pickAttachments()),
     onSuccess: (picked) => {
@@ -301,7 +313,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   });
 
   const dropping = useFileDrop((files) => {
-    Promise.all(files.map(async (file) => attachment(file.name, file.type, await file.arrayBuffer()))).then(
+    Promise.all(files.map(async (file) => draftAttachment(file.name, file.type, await file.arrayBuffer()))).then(
       (dropped) => {
         setTouched(true);
         setAttachments((list) => [...list, ...dropped]);
@@ -310,7 +322,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
     );
   });
 
-  const busy = send.isPending || save.isPending;
+  const busy = send.isPending || save.isPending || schedule.isPending;
 
   const cancel = () => {
     if (!touched) return router.back();
@@ -520,6 +532,14 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
               loading={save.isPending}
               disabled={busy || !canSave}
               onPress={() => save.mutate()}
+            />
+            <Button
+              label={t('compose.sendLater')}
+              variant="outline"
+              size="small"
+              loading={schedule.isPending}
+              disabled={busy || !canSend || !canSave}
+              onPress={() => askSendTime((sendAt) => schedule.mutate(sendAt))}
             />
           </View>
         </KeyboardStickyView>

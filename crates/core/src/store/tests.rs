@@ -73,6 +73,7 @@ fn summary(uid: u32, date: i64) -> MessageSummary {
         has_attachments: false,
         size: 10,
         category: Category::Primary,
+        send_at: None,
         autocrypt: AutocryptSeen::Ignored,
     }
 }
@@ -1798,4 +1799,41 @@ async fn encryption_is_recommended_when_both_ends_prefer_it_or_it_answers_encryp
         recommends(&["me@example.com"], true, false).await,
         Recommendation::Available
     );
+}
+
+#[tokio::test]
+async fn drafts_to_send_later_come_soonest_first_and_only_from_their_mailbox() {
+    let store = store().await;
+    let later = |uid, send_at| MessageSummary {
+        send_at,
+        ..summary(uid, 100)
+    };
+    let item = |mailbox: &str, summary| MailItem {
+        account: "a".to_owned(),
+        mailbox: mailbox.to_owned(),
+        uid_validity: 4,
+        summary,
+    };
+    store
+        .put_messages(vec![
+            item("Drafts", later(1, Some(300))),
+            item("Drafts", later(2, None)),
+            item("Drafts", later(3, Some(200))),
+            item("INBOX", later(4, Some(100))),
+        ])
+        .await
+        .expect("put");
+
+    let scheduled = store
+        .scheduled_drafts("a".to_owned(), "Drafts".to_owned())
+        .await
+        .expect("listed");
+    assert_eq!(
+        scheduled
+            .iter()
+            .map(|s| (s.draft.uid, s.send_at))
+            .collect::<Vec<_>>(),
+        [(3, 200), (1, 300)]
+    );
+    assert_eq!(scheduled[0].draft.mailbox, "Drafts");
 }

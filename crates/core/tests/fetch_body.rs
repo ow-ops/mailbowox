@@ -27,7 +27,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
         mime_type: "text/plain".into(),
         data: b"another bytes!".to_vec(),
     });
-    let raw = build_message(draft, Keyring::default()).expect("build");
+    let raw = build_message(draft, Keyring::default(), None).expect("build");
 
     let alice = common::connect("alice").await;
     let uid = alice

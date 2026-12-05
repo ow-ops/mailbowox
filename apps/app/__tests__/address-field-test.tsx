@@ -1,7 +1,8 @@
 import { screen, userEvent } from '@testing-library/react-native';
 import { useState } from 'react';
 
-import { AddressField, allRecipients, emptyRecipients } from '@/components/address-field';
+import { AddressField, allRecipients } from '@/components/address-field';
+import { emptyRecipients } from '@/mail/address';
 import { renderWithQueries } from '../jest/render';
 
 jest.mock('@mailbowox/core-native', () => ({}));

@@ -21,6 +21,7 @@ async fn append_to_inbox(session: &MailSession, label: &str) -> u32 {
     let raw = build_message(
         common::draft("bob", "alice", &common::unique(label), "x"),
         Keyring::default(),
+        None,
     )
     .expect("build");
     session
@@ -117,6 +118,7 @@ async fn more_new_messages_than_the_limit_are_reported_as_truncated() {
         let raw = build_message(
             common::draft("bob", "alice", &common::unique("gap"), "x"),
             Keyring::default(),
+            None,
         )
         .expect("build");
         let uid = alice
@@ -166,6 +168,7 @@ async fn fetch_older_pages_back_from_the_oldest_synced_uid() {
         let raw = build_message(
             common::draft("bob", "alice", &common::unique("page"), "x"),
             Keyring::default(),
+            None,
         )
         .expect("build");
         alice

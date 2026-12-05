@@ -1,4 +1,4 @@
-import type { Draft, DraftAttachment, OutgoingAttachment, Key, QueuedMessage } from '@/core';
+import type { Draft, DraftAttachment, DraftRef, OutgoingAttachment, Key, QueuedMessage } from '@/core';
 
 // The outbox and draft attachments of the core's store, in memory, for tests of the code around them.
 let next = 1;
@@ -7,9 +7,9 @@ const drafts = new Map<string, DraftAttachment[]>();
 const keys: Key[] = [];
 
 export const store = {
-  enqueue: async (account: string, { attachments, ...draft }: Draft, error: string | null) => {
+  enqueue: async (account: string, { attachments, ...draft }: Draft, error: string | null, claim?: DraftRef) => {
     const id = next++;
-    queue.set(id, { id, account, queuedAt: 0, error, draft: { ...draft, attachments: [] }, attachments });
+    queue.set(id, { id, account, queuedAt: 0, error, draft: { ...draft, attachments: [] }, attachments, claim });
     return id;
   },
   queuedMessages: async () => [...queue.values()].map(({ attachments: _, ...queued }) => queued),
@@ -24,6 +24,10 @@ export const store = {
   setQueuedError: async (id: number, error: string | null) => {
     const found = queue.get(id);
     if (found) found.error = error;
+  },
+  dropQueuedClaim: async (id: number) => {
+    const found = queue.get(id);
+    if (found) found.claim = undefined;
   },
   setDraftAttachments: jest.fn(async (slot: string, list: DraftAttachment[]) => void drafts.set(slot, list)),
   draftAttachments: async (slot: string) => drafts.get(slot) ?? [],

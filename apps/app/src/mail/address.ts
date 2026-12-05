@@ -5,6 +5,8 @@ const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+$/;
 // What an address field holds: the addresses entered, and the text still being typed.
 export type Recipients = { list: Address[]; text: string };
 
+export const emptyRecipients = (list: Address[] = []): Recipients => ({ list, text: '' });
+
 export const isEmail = (value: string) => EMAIL.test(value);
 
 export const sameAddress = (a: Address, b: Address) => a.email.toLowerCase() === b.email.toLowerCase();

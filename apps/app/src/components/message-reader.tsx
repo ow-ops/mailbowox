@@ -27,8 +27,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { useMessageActions, useSetFlag } from '@/mail/actions';
 import { addressName, formatAddress } from '@/mail/address';
 import { messageKey, messageParams, sameMessage, type MessageRef, type StoredItem , single, type Conversation } from '@/mail/refs';
-import { useBody, useConversation } from '@/mail/queries';
+import { useBody, useConversation, useRoleMailbox } from '@/mail/queries';
 import { remoteNotice } from '@/mail/remote-notice';
+import { editScheduled, sendScheduledNow } from '@/mail/send-later';
 import { unsubscribe, unsubscribeMethods } from '@/mail/unsubscribe';
 import type { ReplyMode } from '@/mail/reply';
 import { withSession } from '@/mail/session';
@@ -41,7 +42,7 @@ import { openFile } from '@/utils/open-file';
 import { confirmAction } from '@/utils/dialog';
 import { formatSize } from '@/utils/size';
 import { showError, showToast } from '@/utils/toast';
-import { fullTime, listTime } from '@/utils/time';
+import { fullTime, laterTime, listTime } from '@/utils/time';
 
 type MessageReaderProps = {
   message: MessageRef;
@@ -202,6 +203,7 @@ function Reader({ item, messages, subject, older, newer, onLoaded, preview, scre
   const [loaded, setLoaded] = useState(false);
   const allowRemote = loaded || always;
   const body = useBody(item, allowRemote);
+  const drafts = useRoleMailbox(item.account, 'drafts');
 
   useEffect(() => {
     if (body.data) onLoaded();
@@ -268,6 +270,9 @@ function Reader({ item, messages, subject, older, newer, onLoaded, preview, scre
             onPress={() => setPref('remoteSenders', [...trusted, sender.email.toLowerCase()])}
           />
         </View>
+      )}
+      {item.summary.sendAt !== undefined && item.mailbox === drafts && (
+        <Scheduled item={item} sendAt={item.summary.sendAt} />
       )}
       {body.data && <Security item={item} body={body.data} />}
       {body.data && <Unsubscribe item={item} body={body.data} />}
@@ -382,6 +387,47 @@ function Security({ item, body }: { item: StoredItem; body: MessageBody }) {
       {untrusted && (
         <Button label={t('mail.reader.security.trust')} variant="outline" size="small" onPress={() => trust(untrusted)} />
       )}
+    </View>
+  );
+}
+
+// A draft to send later: when it goes out, or that no device of yours sent it once due.
+function Scheduled({ item, sendAt }: { item: StoredItem; sendAt: number }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const ref = { mailbox: item.mailbox, uidValidity: item.uidValidity, uid: item.uid };
+  const sendNow = useMutation({ mutationFn: () => sendScheduledNow(item.account, ref) });
+  const edit = useMutation({
+    mutationFn: () => editScheduled(item.account, ref),
+    onSuccess: (slot) => router.push({ pathname: '/compose', params: { slot } }),
+  });
+  // As of opening it: a message falling due while open is sent and leaves the reader.
+  const [due] = useState(() => sendAt <= Date.now() / 1000);
+  return (
+    <View style={styles.remote}>
+      <SymbolView name={{ ios: 'clock', android: 'schedule', web: 'schedule' }} size={16} tintColor={theme.muted} />
+      <ThemedText type="meta" themeColor={due ? 'danger' : undefined} style={styles.grow}>
+        {due
+          ? t('mail.scheduled.overdue', { time: listTime(sendAt) })
+          : t('mail.scheduled.notice', { time: laterTime(sendAt) })}
+      </ThemedText>
+      <Button
+        label={t('mail.scheduled.edit')}
+        accessibilityLabel={t('mail.scheduled.editLabel')}
+        variant="outline"
+        size="small"
+        loading={edit.isPending}
+        disabled={sendNow.isPending}
+        onPress={() => edit.mutate()}
+      />
+      <Button
+        label={t('mail.scheduled.sendNow')}
+        variant="outline"
+        size="small"
+        loading={sendNow.isPending}
+        disabled={edit.isPending}
+        onPress={() => sendNow.mutate()}
+      />
     </View>
   );
 }

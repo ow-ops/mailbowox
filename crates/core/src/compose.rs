@@ -1,6 +1,6 @@
 use mail_builder::{
     MessageBuilder,
-    headers::{address::Address as MimeAddress, content_type::ContentType, raw::Raw},
+    headers::{address::Address as MimeAddress, content_type::ContentType, date::Date, raw::Raw},
     mime::{BodyPart, MimePart},
 };
 
@@ -23,12 +23,25 @@ pub(crate) struct Outgoing {
     pub(crate) deliveries: Vec<Delivery>,
 }
 
+/// When a draft saved to be sent later is due, readable without its keys.
+pub(crate) const SEND_AT: &str = "X-Mailbowox-Send-At";
+
 /// The message as one copy, the Bcc list included: a draft, or plain mail to
 /// send. An encrypted one opens with the sender's keys only.
-pub(crate) fn build(draft: &Draft, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
+pub(crate) fn build(
+    draft: &Draft,
+    keyring: &Keyring,
+    send_at: Option<i64>,
+) -> Result<Vec<u8>, CoreError> {
     let message_id = message_id(&draft.from.email)?;
     let autocrypt = autocrypt_header(draft, keyring);
-    let headers = || headers(draft, &message_id, true, autocrypt.as_deref());
+    let headers = || {
+        let builder = headers(draft, &message_id, true, autocrypt.as_deref());
+        match send_at {
+            Some(at) => builder.header(SEND_AT, Date::new(at)),
+            None => builder,
+        }
+    };
     if !draft.encrypt {
         return write(with_body(headers(), draft));
     }
@@ -45,7 +58,7 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
     let shown: Vec<&Address> = draft.to.iter().chain(&draft.cc).collect();
     let hidden: Vec<&Address> = draft.bcc.iter().collect();
     if !draft.encrypt {
-        let raw = build(draft, keyring)?;
+        let raw = build(draft, keyring, None)?;
         let all: Vec<&Address> = shown.iter().chain(&hidden).copied().collect();
         return Ok(Outgoing {
             deliveries: vec![Delivery {
@@ -480,6 +493,7 @@ pub(crate) mod tests {
                 secret: vec![ada.armored.clone()],
                 public: vec![public(&bob)],
             },
+            None,
         )
         .unwrap();
         assert_eq!(read(&raw, &ada, &ada).encryption, Encryption::Decrypted);
@@ -582,12 +596,41 @@ pub(crate) mod tests {
             secret: vec![ADA.to_owned()],
             public: Vec::new(),
         };
-        let raw = build(&draft(&["bob@example.org"], &[]), &keyring).unwrap();
+        let raw = build(&draft(&["bob@example.org"], &[]), &keyring, None).unwrap();
         assert!(headers(&raw).contains("application/pkcs7-mime"));
         assert_eq!(
             message_body(1, &raw, false, &keyring).unwrap().encryption,
             Encryption::Decrypted
         );
+    }
+
+    #[test]
+    fn a_saved_draft_opens_back_as_it_was_given_plain_or_sealed() {
+        let ada = key("ada@example.org");
+        let mut given = draft(&["bob@example.org"], &["carol@example.org"]);
+        given.cc = vec![Address {
+            name: Some("Dan".to_owned()),
+            email: "dan@example.org".to_owned(),
+        }];
+        given.html = Some("<p>See you <b>Friday</b></p>".to_owned());
+        given.in_reply_to = Some("first@example.org".to_owned());
+        given.references = vec!["first@example.org".to_owned()];
+        for (encrypt, secret) in [
+            (false, String::new()),
+            (true, ada.armored),
+            (true, ADA.to_owned()),
+        ] {
+            let given = Draft {
+                encrypt,
+                ..given.clone()
+            };
+            let keyring = Keyring {
+                secret: vec![secret],
+                public: Vec::new(),
+            };
+            let raw = build(&given, &keyring, Some(1_800_000_000)).unwrap();
+            assert_eq!(crate::body::draft(&raw, &keyring).unwrap(), given);
+        }
     }
 
     #[test]
@@ -599,10 +642,10 @@ pub(crate) mod tests {
         };
         let mut plain = draft(&["bob@example.org"], &[]);
         plain.encrypt = false;
-        assert!(!headers(&build(&plain, &keyring).unwrap()).contains("Autocrypt"));
+        assert!(!headers(&build(&plain, &keyring, None).unwrap()).contains("Autocrypt"));
 
         plain.autocrypt = Some(PreferEncrypt::Mutual);
-        let raw = build(&plain, &keyring).unwrap();
+        let raw = build(&plain, &keyring, None).unwrap();
         assert!(
             raw.split(|&byte| byte == b'\n')
                 .all(|line| line.len() <= 79)

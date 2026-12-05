@@ -21,7 +21,9 @@ export function coreErrorKind(error: unknown): 'auth' | 'unreachable' | 'tls' | 
 }
 
 // The server may have accepted the message before the connection failed, so sending it again could deliver it twice.
-export const isUnconfirmed = (error: unknown) => tagOf(error) === 'Unconfirmed';
+// `LeftDrafts` is the app's own: a message to send later whose draft left Drafts without this device, which
+// another device may have sent.
+export const isUnconfirmed = (error: unknown) => tagOf(error) === 'Unconfirmed' || tagOf(error) === 'LeftDrafts';
 
 // A missing message or a rejected argument leaves the IMAP connection usable; anything else may not.
 export const keepsConnection = (error: unknown) => tagOf(error) === 'NotFound' || tagOf(error) === 'Invalid';
@@ -77,6 +79,7 @@ export function explainSendError(error: unknown): Explanation {
   const tag = tagOf(error);
   if (tag === 'Invalid') return { summary: t('mail.outbox.errors.invalid'), detail: messageOf(error) };
   if (tag === 'Unconfirmed') return { summary: t('mail.outbox.errors.unconfirmed'), detail: messageOf(error) };
+  if (tag === 'LeftDrafts') return { summary: t('mail.outbox.errors.leftDrafts'), detail: messageOf(error) };
   if (tag === 'Protocol' || tag === 'NotFound') return { summary: t('mail.outbox.errors.refused'), detail: messageOf(error) };
   return explainError(error);
 }

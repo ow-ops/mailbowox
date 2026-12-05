@@ -40,7 +40,8 @@
     "errors": {
       "invalid": "Part of the message isn't valid.",
       "unconfirmed": "The connection dropped before the server confirmed it. Send it again only if the recipients didn't get it.",
-      "refused": "The server didn't accept it."
+      "refused": "The server didn't accept it.",
+      "leftDrafts": "It left Drafts before this device sent it: another of your devices may have. Send it again only if the recipients didn't get it."
     }
   },
   "row": {
@@ -54,7 +55,8 @@
     "hasAttachments": "Has attachments",
     "flagged": "Flagged",
     "remoteBlocked": "Remote images blocked",
-    "account": "{{label}} account"
+    "account": "{{label}} account",
+    "scheduled": "Scheduled for {{time}}"
   },
   "actions": {
     "archive": "Archive",
@@ -203,5 +205,14 @@
     "delimiter": "A folder name can’t contain “{{delimiter}}”.",
     "deleteConfirm": "Delete “{{name}}” and all the mail in it?",
     "deleteLabelConfirm": "Delete the label “{{name}}”? Its mail stays in All Mail."
+  },
+  "scheduled": {
+    "notice": "Scheduled to send {{time}}.",
+    "overdue": "Due {{time}} and not sent yet: no device of yours sent it.",
+    "sendNow": "Send now",
+    "edit": "Edit",
+    "editLabel": "Stop sending later, and edit",
+    "taken": "Another of your devices is sending this message.",
+    "gone": "This message is no longer in Drafts."
   }
 }

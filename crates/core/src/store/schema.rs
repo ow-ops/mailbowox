@@ -229,6 +229,11 @@ const MIGRATIONS: &[&[&str]] = &[
         "ALTER TABLE autocrypt_peers ADD COLUMN gossip_timestamp INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE autocrypt_peers ADD COLUMN gossip_key TEXT",
     ],
+    &[
+        // The draft a message to send later was claimed from, as JSON: removed from its mailbox just before the
+        // message goes out.
+        "ALTER TABLE outbox ADD COLUMN claim TEXT",
+    ],
 ];
 
 pub(super) async fn migrate(exec: &Exec) -> Result<(), CoreError> {

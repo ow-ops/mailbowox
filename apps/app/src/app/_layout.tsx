@@ -143,6 +143,7 @@ function RootStack() {
         <Stack.Screen name="compose" options={{ presentation: 'modal' }} />
         <Stack.Screen name="mailboxes" options={{ ...sheet, title: t('mail.mailboxes.title') }} />
         <Stack.Screen name="move" options={{ ...sheet, title: t('mail.move.title') }} />
+        <Stack.Screen name="send-later" options={{ ...sheet, title: t('compose.later.title') }} />
         <Stack.Screen name="contact" options={{ title: '' }} />
         <Stack.Screen name="contact-edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="shortcuts" options={{ ...sheet, title: t('mail.shortcuts.title') }} />
