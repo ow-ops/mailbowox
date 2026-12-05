@@ -26,6 +26,7 @@ mod imap;
 mod kdf;
 #[cfg(test)]
 mod parsers;
+mod pgp;
 mod probe;
 #[cfg(test)]
 mod properties;
@@ -91,6 +92,43 @@ pub fn mailbox_display_name(name: String) -> String {
 )]
 pub fn mailbox_imap_name(name: String) -> String {
     utf7::encode(&name)
+}
+
+/// A new OpenPGP key for the address, with `name` in its user ID when there is one.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands strings over by value"
+)]
+pub fn pgp_generate_key(name: String, email: String) -> Result<PgpKey, CoreError> {
+    let name = name.trim();
+    if name.is_empty() {
+        pgp::generate(&format!("<{email}>"))
+    } else {
+        pgp::generate(&format!("{name} <{email}>"))
+    }
+}
+
+/// The secret keys in an exported file, armored or binary, freed of their
+/// passphrase. `Auth` when one is protected and `passphrase` doesn't open it.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands records over by value"
+)]
+pub fn pgp_import_secret_keys(data: Vec<u8>, passphrase: String) -> Result<Vec<PgpKey>, CoreError> {
+    pgp::import_secret(&data, &passphrase)
+}
+
+/// The public keys in a file or an attachment, armored or binary; a secret
+/// key gives its public half.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands records over by value"
+)]
+pub fn pgp_read_public_keys(data: Vec<u8>) -> Result<Vec<PgpKey>, CoreError> {
+    pgp::read_public(&data)
 }
 
 /// The provider whose OAuth sign-in a server takes in place of a password.

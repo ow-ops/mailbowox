@@ -194,6 +194,65 @@ pub struct MessageBody {
     /// `List-Unsubscribe-Post` asks for one-click unsubscription (RFC 8058):
     /// a POST to the https URL, with `unsubscribe_one_click`.
     pub list_unsubscribe_one_click: bool,
+    /// Only the message as a whole counts: an encrypted part inside a plain
+    /// message leaves it `None`, as its other parts were readable by anyone.
+    #[serde(default)]
+    pub encryption: Encryption,
+    #[serde(default)]
+    pub signature: Option<SignatureCheck>,
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize,
+)]
+pub enum Encryption {
+    #[default]
+    None,
+    Decrypted,
+    /// None of the keys given opens it: `text`, `html` and `attachments` are empty.
+    Undecryptable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
+pub struct SignatureCheck {
+    pub status: SignatureStatus,
+    /// The signing key's, in upper-case hex, when one of the keys given made it.
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize)]
+pub enum SignatureStatus {
+    /// Made by a key that belongs to the sender's address, over this content.
+    Valid,
+    /// The content changed since it was signed, or the signature is broken.
+    Invalid,
+    /// None of the keys given made it.
+    UnknownKey,
+    /// A good signature by a key that carries no user ID with the sender's address.
+    OtherSigner,
+}
+
+/// Keys handed to the core for one call, armored. No `Debug`: it holds secret keys.
+#[derive(Clone, Default, uniffi::Record)]
+pub struct Keyring {
+    /// The account's own: they open what was encrypted to it.
+    pub secret: Vec<String>,
+    /// Others', to check signatures with.
+    pub public: Vec<String>,
+}
+
+/// An OpenPGP key as stored: `armored` holds its secret parts when it has them,
+/// so no `Debug`.
+#[derive(Clone, uniffi::Record)]
+pub struct PgpKey {
+    pub armored: String,
+    /// Upper-case hex.
+    pub fingerprint: String,
+    /// The addresses its user IDs name, lower-cased.
+    pub emails: Vec<String>,
+    pub user_ids: Vec<String>,
+    /// Seconds since the epoch.
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

@@ -4,6 +4,7 @@ mod avatars;
 mod bodies;
 mod contacts;
 mod exec;
+mod keys;
 mod list;
 mod messages;
 mod outbox;

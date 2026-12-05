@@ -152,15 +152,34 @@ pub(crate) fn summary(items: &[MessageDataItem<'_>]) -> Option<MessageSummary> {
 }
 
 // Replies quote what they answer, so the quoted lines and the "On ..., Alice wrote:" line above
-// them are dropped; the rest runs on one line, as the list shows it.
+// them are dropped; the rest runs on one line, as the list shows it. Encrypted mail shows none
+// of its ciphertext, and signed text none of its armor.
 fn preview(message: MessageRef<'_>) -> String {
-    let Some(text) = message.body_preview(PREVIEW_BYTES as usize) else {
+    let encrypted = message.content_type().is_some_and(|content_type| {
+        content_type.ctype().eq_ignore_ascii_case("multipart")
+            && content_type
+                .subtype()
+                .is_some_and(|subtype| subtype.eq_ignore_ascii_case("encrypted"))
+    });
+    let Some(text) = message
+        .body_preview(PREVIEW_BYTES as usize)
+        .filter(|_| !encrypted)
+    else {
         return String::new();
     };
     let mut kept: Vec<&str> = Vec::new();
     let mut quoting = false;
+    let mut armor_headers = false;
     for line in text.lines().map(str::trim) {
-        if line.starts_with('>') {
+        if line == "-----BEGIN PGP MESSAGE-----" {
+            return String::new();
+        } else if line == "-----BEGIN PGP SIGNATURE-----" {
+            break;
+        } else if line == "-----BEGIN PGP SIGNED MESSAGE-----" {
+            armor_headers = true;
+        } else if armor_headers {
+            armor_headers = !line.is_empty();
+        } else if line.starts_with('>') {
             if !quoting && kept.last().is_some_and(|last| last.ends_with(':')) {
                 kept.pop();
             }
@@ -294,6 +313,17 @@ mod tests {
             preview_of(raw),
             "The boat takes on water. Count the buckets: three of them"
         );
+    }
+
+    #[test]
+    fn preview_shows_no_ciphertext_and_no_armor() {
+        let inline =
+            b"Content-Type: text/plain\r\n\r\n-----BEGIN PGP MESSAGE-----\r\n\r\nhQEMA\r\n";
+        assert_eq!(preview_of(inline), "");
+        let mime = b"Content-Type: multipart/encrypted; boundary=b\r\n\r\n--b\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n";
+        assert_eq!(preview_of(mime), "");
+        let signed = b"Content-Type: text/plain\r\n\r\n-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA512\r\n\r\nSee you there.\r\n-----BEGIN PGP SIGNATURE-----\r\n\r\niHUEARYK\r\n";
+        assert_eq!(preview_of(signed), "See you there.");
     }
 
     #[test]

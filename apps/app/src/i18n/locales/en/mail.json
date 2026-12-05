@@ -113,7 +113,19 @@
     "unreadIn_other": "unread in {{mailbox}}",
     "openFailed": "Couldn't open the attachment",
     "share": "Share",
-    "close": "Close"
+    "close": "Close",
+    "security": {
+      "decrypted": "Encrypted to you.",
+      "undecryptable": "Encrypted to a key this device doesn't have.",
+      "valid": "Signed by {{name}}.",
+      "invalid": "The signature doesn't hold: the message changed after it was signed.",
+      "otherSigner": "Signed with a key that isn't {{name}}'s.",
+      "unknownKey": "Signed, but no key of {{name}} is here to check it.",
+      "setUp": "Keys"
+    },
+    "keyOffer": "Keep this key to check what its owner signs?\n\n{{keys}}",
+    "keyOfferOther": "Another key is already kept for this address. Keep this one too? Anyone can send a key in someone's name: keep it only if it came from its owner.\n\n{{keys}}",
+    "keyKeep": "Keep key"
   },
   "select": {
     "start": "Select",

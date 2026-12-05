@@ -40,6 +40,9 @@ uuid = { version = "1.18.1", features = ["v4"] }
 web-time = "1.1.0"
 webpki-roots = "1.0.12"
 percent-encoding = "2.3.2"
+pgp = "0.21.1"
+# rPGP takes its random numbers through rand 0.8.
+rand = { version = "0.8.6", default-features = false, features = ["getrandom"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 regex-lite = "0.1.9"
 
@@ -51,6 +54,7 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 gloo-net = { version = "0.8.0", default-features = false, features = ["json", "websocket", "io-util"] }
 gloo-timers = { version = "0.4.1", features = ["futures"] }
 hex = "0.4.3"
+pgp = { version = "0.21.1", features = ["wasm"] }
 # Nothing installs a logger on the web, so compile the log calls out.
 log = { version = "0.4.35", features = ["release_max_level_off"] }
 ring = { version = "0.17.14", features = ["wasm32_unknown_unknown_js"] }

@@ -199,6 +199,18 @@ const MIGRATIONS: &[&[&str]] = &[
         // Bodies cached with remote images allowed still loaded tracking pixels.
         "DELETE FROM bodies WHERE remote = 1",
     ],
+    &[
+        "CREATE TABLE pgp_keys (
+           fingerprint TEXT NOT NULL,
+           email TEXT NOT NULL,
+           armored TEXT NOT NULL,
+           added_at INTEGER NOT NULL,
+           PRIMARY KEY (fingerprint, email)
+         )",
+        "CREATE INDEX pgp_keys_by_email ON pgp_keys (email)",
+        // Bodies cached before encrypted and signed mail was opened.
+        "DELETE FROM bodies",
+    ],
 ];
 
 pub(super) async fn migrate(exec: &Exec) -> Result<(), CoreError> {

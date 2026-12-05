@@ -16,10 +16,13 @@ import { NativeMenu } from '@/components/native-menu';
 import { QueryState } from '@/components/query-state';
 import { ShortcutTooltip } from '@/components/shortcut-tooltip';
 import { ThemedText } from '@/components/themed-text';
-import type { Address, AttachmentInfo, Category, MessageBody } from '@/core';
+import { core, type Address, type AttachmentInfo, type Category, type MessageBody, type PgpKey } from '@/core';
 import { explainError } from '@/core/errors';
+import { formatFingerprint, secretKeysOf } from '@/encryption/keys';
+import { othersKeptFor, savePublicKeys } from '@/encryption/public-keys';
 import { Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useShortcuts } from '@/hooks/use-shortcuts';
+import { t } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { useMessageActions, useSetFlag } from '@/mail/actions';
 import { addressName, formatAddress } from '@/mail/address';
@@ -266,6 +269,7 @@ function Reader({ item, messages, subject, older, newer, onLoaded, preview, scre
           />
         </View>
       )}
+      {body.data && <Security item={item} body={body.data} />}
       {body.data && <Unsubscribe item={item} body={body.data} />}
     </>
   );
@@ -325,6 +329,44 @@ function PreviewHeader({ item }: { item: StoredItem }) {
         {name}
       </ThemedText>
       <ThemedText type="meta">{listTime(item.summary.date)}</ThemedText>
+    </View>
+  );
+}
+
+// Only shown for mail that was encrypted or signed as a whole.
+function Security({ item, body }: { item: StoredItem; body: MessageBody }) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const { encryption, signature } = body;
+  if (encryption === 'none' && !signature) return null;
+  const sender = item.summary.from[0];
+  const parts = [
+    encryption !== 'none' && t(`mail.reader.security.${encryption}`),
+    signature && t(`mail.reader.security.${signature.status}`, { name: sender ? addressName(sender) : '' }),
+  ].filter(Boolean);
+  const warn = encryption === 'undecryptable' || signature?.status === 'invalid' || signature?.status === 'otherSigner';
+  return (
+    <View style={styles.remote}>
+      <SymbolView
+        name={
+          encryption === 'none'
+            ? { ios: 'checkmark.seal', android: 'verified', web: 'verified' }
+            : { ios: 'lock', android: 'lock', web: 'lock' }
+        }
+        size={16}
+        tintColor={warn ? theme.danger : theme.muted}
+      />
+      <ThemedText type="meta" themeColor={warn ? 'danger' : undefined} style={styles.grow}>
+        {parts.join(' ')}
+      </ThemedText>
+      {encryption === 'undecryptable' && (
+        <Button
+          label={t('mail.reader.security.setUp')}
+          variant="outline"
+          size="small"
+          onPress={() => router.push({ pathname: '/encryption', params: { account: item.account } })}
+        />
+      )}
     </View>
   );
 }
@@ -735,14 +777,28 @@ function useMixedAccount(item: StoredItem) {
   return mixed ? accounts.find((a) => a.id === item.account) : undefined;
 }
 
+// A key sent in a message is only kept once the reader saw whose it claims to be.
+async function offerKeys(keys: PgpKey[]) {
+  const list = keys.map((key) => `${key.userIds[0] ?? ''}\n${formatFingerprint(key.fingerprint)}`).join('\n');
+  const question = (await othersKeptFor(keys)) ? 'mail.reader.keyOfferOther' : 'mail.reader.keyOffer';
+  confirmAction(t(question, { keys: list }), t('mail.reader.keyKeep'), () => {
+    savePublicKeys(keys).then(
+      () => showToast(t('settings.encryption.added', { count: keys.length })),
+      (error: unknown) => showError(t('common.actionFailed'), explainError(error).summary),
+    );
+  });
+}
+
 function Attachments({ message, attachments }: { message: MessageRef; attachments: AttachmentInfo[] }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const open = useMutation({
     mutationFn: async (info: AttachmentInfo) => {
+      const secretKeys = await secretKeysOf(message.account);
       const data = await withSession(message.account, (s) =>
-        s.fetchAttachment(message.mailbox, message.uidValidity, message.uid, info),
+        s.fetchAttachment(message.mailbox, message.uidValidity, message.uid, info, secretKeys),
       );
+      if (info.mimeType === 'application/pgp-keys') return offerKeys(core.pgpReadPublicKeys(data));
       await openFile(info.filename ?? t('mail.reader.attachment'), info.mimeType, data);
     },
     onError: (error) => showError(t('mail.reader.openFailed'), explainError(error).summary),

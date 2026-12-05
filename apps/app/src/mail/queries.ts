@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from '@tanst
 
 import { useAccounts, type Account } from '@/accounts/store';
 import { t } from '@/i18n';
+import { secretKeysOf } from '@/encryption/keys';
 import { useDebounced } from '@/hooks/use-debounced';
 import { usePref } from '@/prefs/store';
 import { isOnline } from '@/utils/network';
@@ -145,7 +146,8 @@ export function useBody(ref: MessageRef, allowRemote: boolean) {
       const cached = await store.cachedBody(ref, allowRemote);
       if (cached) return cached;
       if (!isOnline()) throw new Error(t('mail.reader.offline'));
-      const body = await withSession(ref.account, (s) => store.fetchBody(s, ref, allowRemote));
+      const secretKeys = await secretKeysOf(ref.account);
+      const body = await withSession(ref.account, (s) => store.fetchBody(s, ref, allowRemote, secretKeys));
       queryClient.invalidateQueries({ queryKey: ['blocked', ref] });
       return body;
     },

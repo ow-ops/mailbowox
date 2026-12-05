@@ -1,0 +1,13 @@
+From: Alice <alice@example.org>
+To: Bob <bob@example.org>
+Subject: Inline
+Content-Type: text/plain; charset=us-ascii
+
+-----BEGIN PGP MESSAGE-----
+
+hF4Dr+SX/GM23VYSAQdAMrxlSsXCnKohjmumIr43J4FsfuO8UzPIKNawkAMMw3gw
+Rb+PofJOT3gP1f5/RbPblmGA3N/sfKrNxLpE+LHybZYx94l/wK/GofmOip66QvvR
+1FUBCQIQctnIFnSoXtF9HOi0Mt9bkMPAqSDlqmgCRefQTLlii/fgUtArS0Q3zOJv
+mRU6WtK8U47atkQZFbJvQySh5ZxxNslRNsly88kOWRMAkTIUvs4F
+=72ri
+-----END PGP MESSAGE-----

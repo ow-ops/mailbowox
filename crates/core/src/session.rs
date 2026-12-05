@@ -49,8 +49,8 @@ use crate::{
     summary::{flags_of, summary, summary_items, uid_flags_items, uid_of},
     transport::{self, AddrFilter},
     types::{
-        AccountConfig, AttachmentInfo, Credentials, Flags, KnownMessage, Mailbox, MailboxRole,
-        MailboxUids, MessageBody, MessageSummary, ServerConfig, SyncResult, SyncState,
+        AccountConfig, AttachmentInfo, Credentials, Flags, Keyring, KnownMessage, Mailbox,
+        MailboxRole, MailboxUids, MessageBody, MessageSummary, ServerConfig, SyncResult, SyncState,
     },
 };
 
@@ -215,27 +215,31 @@ impl MailSession {
         summaries(conn, newest).await
     }
 
-    /// Downloads and parses the whole message, which marks it \\Seen.
+    /// Downloads and parses the whole message, which marks it \\Seen. `keyring`
+    /// opens what was encrypted to the account and checks signatures.
     pub async fn fetch_body(
         &self,
         mailbox: String,
         uid_validity: u32,
         uid: u32,
         allow_remote: bool,
+        keyring: Keyring,
     ) -> Result<MessageBody, CoreError> {
         let raw = self.fetch_raw(&mailbox, uid_validity, uid, false).await?;
-        body::message_body(uid, &raw, allow_remote)
+        body::message_body(uid, &raw, allow_remote, &keyring)
     }
 
     /// `attachment` is one of those `fetch_body` listed. Downloads that part
     /// alone when it has a `section` and the server holds the same part
-    /// there, else the whole message.
+    /// there, else the whole message, which `secret_keys` open when it was
+    /// encrypted.
     pub async fn fetch_attachment(
         &self,
         mailbox: String,
         uid_validity: u32,
         uid: u32,
         attachment: AttachmentInfo,
+        secret_keys: Vec<String>,
     ) -> Result<Vec<u8>, CoreError> {
         if let Some(part) = self
             .fetch_part(&mailbox, uid_validity, uid, &attachment)
@@ -244,7 +248,11 @@ impl MailSession {
             return Ok(part);
         }
         let raw = self.fetch_raw(&mailbox, uid_validity, uid, true).await?;
-        body::attachment(&raw, attachment.index)
+        let keyring = Keyring {
+            secret: secret_keys,
+            public: Vec::new(),
+        };
+        body::attachment(&raw, attachment.index, &keyring)
     }
 
     /// Only the fields set to true in `add` and `remove` are touched.

@@ -11,6 +11,8 @@ extend-exclude = [
   "apps/app/fastlane/metadata/*/fr-FR/",
   # Company names in the vendored tracker list.
   "crates/core/data/trackers.tsv",
+  # Base64 of the OpenPGP keys tests read.
+  "crates/core/testdata/pgp/*.asc",
   # Licence texts of dependencies, written by scripts/licenses.mjs.
   "apps/app/src/licenses.json",
 ]

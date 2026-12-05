@@ -4,7 +4,8 @@
     "title": "Comptes",
     "add": "Ajouter un compte",
     "remove": "Supprimer le compte",
-    "removeConfirm": "Supprimer {{email}} ? Le courrier reste sur le serveur ; seul cet appareil l’oublie."
+    "removeConfirm": "Supprimer {{email}} ? Le courrier reste sur le serveur ; seul cet appareil l’oublie.",
+    "removeKeys": "Ses clés OpenPGP partent avec lui : exportez-les d'abord pour les garder."
   },
   "account": {
     "name": "Nom",
@@ -362,5 +363,32 @@
     "own": "Le sien",
     "hint": "Donnez à ce compte ses propres couleurs, utilisées quand l’une de ses boîtes est ouverte.",
     "note": "{{label}} a son propre thème. Les changements ci-dessous s’appliquent à vos autres comptes."
+  },
+  "encryption": {
+    "title": "Chiffrement de bout en bout",
+    "own": "Vos clés OpenPGP",
+    "ownHint": "Les messages chiffrés pour ces clés s'ouvrent ici. Avec la synchronisation, elles vont sur vos autres appareils avec vos comptes.",
+    "create": "Créer une clé",
+    "import": "Importer une clé",
+    "others": "Clés de vos correspondants",
+    "othersHint": "Les clés publiques des personnes qui vous écrivent. Elles indiquent si un message signé vient bien de son expéditeur.",
+    "importOther": "Importer un fichier de clé",
+    "added_one": "Clé ajoutée",
+    "added_other": "{{count}} clés ajoutées",
+    "share": "Partager la clé",
+    "sharePublic": "Partager la clé publique",
+    "exportSecret": "Exporter la clé secrète",
+    "exportWarning": "Quiconque détient ce fichier peut lire tout le courrier chiffré pour vous et signer en votre nom. Il n'est pas protégé par une phrase de passe : gardez-le en lieu sûr.",
+    "remove": "Supprimer la clé",
+    "removeWarning": "Les messages chiffrés pour cette clé ne s'ouvriront plus sur aucun de vos appareils. Exportez-la d'abord pour la garder.",
+    "removeOther": "Supprimer la clé de {{name}} ? Ses signatures ne pourront plus être vérifiées.",
+    "importHeadline": "Importer votre clé",
+    "importIntro": "Choisissez le fichier de clé secrète de {{email}}, tel qu'exporté par GnuPG, Thunderbird ou un autre logiciel OpenPGP.",
+    "choose": "Choisir un fichier",
+    "passphraseIntro": "Cette clé est protégée par une phrase de passe. mailbowox la garde sans, dans le stockage sécurisé de cet appareil.",
+    "passphrase": "Phrase de passe",
+    "wrongPassphrase": "Cette phrase de passe n'ouvre pas la clé.",
+    "importAction": "Importer",
+    "notAKey": "Ce fichier ne contient aucune clé OpenPGP utilisable."
   }
 }

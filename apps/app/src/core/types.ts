@@ -27,6 +27,11 @@ import type {
   StoredMessage as NativeStoredMessage,
   MessageBody as NativeMessageBody,
   MessageSummary as NativeMessageSummary,
+  Encryption as NativeEncryption,
+  Keyring,
+  PgpKey as NativePgpKey,
+  SignatureCheck as NativeSignatureCheck,
+  SignatureStatus as NativeSignatureStatus,
   Security as NativeSecurity,
   ServerConfig as NativeServerConfig,
   TlsFailure as NativeTlsFailure,
@@ -56,6 +61,8 @@ export type MailboxRole = EnumName<typeof NativeMailboxRole>;
 export type Category = EnumName<typeof NativeCategory>;
 export type TlsFailure = EnumName<typeof NativeTlsFailure>;
 export type AuthMethod = EnumName<typeof NativeAuthMethod>;
+type Encryption = EnumName<typeof NativeEncryption>;
+type SignatureStatus = EnumName<typeof NativeSignatureStatus>;
 export type OAuthProvider = EnumName<typeof NativeOAuthProvider>;
 export type DiscoverySource = 'autoconfig' | 'ispdb' | 'provider' | 'srv' | 'mx' | 'probe';
 
@@ -69,7 +76,12 @@ export type AccountConfig = Omit<NativeAccountConfig, 'imap' | 'smtp' | 'credent
 export type Mailbox = Omit<NativeMailbox, 'role'> & { role?: MailboxRole };
 export type MessageSummary = Omit<NativeMessageSummary, 'date' | 'category'> & { date: number; category: Category };
 export type ListFilter = Omit<NativeListFilter, 'category' | 'since'> & { category?: Category; since?: number };
-export type MessageBody = NativeMessageBody;
+type SignatureCheck = Omit<NativeSignatureCheck, 'status'> & { status: SignatureStatus };
+export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature'> & {
+  encryption: Encryption;
+  signature?: SignatureCheck;
+};
+export type PgpKey = Omit<NativePgpKey, 'createdAt'> & { createdAt: number };
 export type MailItem = Omit<NativeMailItem, 'summary'> & { summary: MessageSummary };
 type StoredMessage = Omit<NativeStoredMessage, 'summary'> & { summary: MessageSummary };
 // `latest` is the newest message in the viewed mailbox, `inView` all of them there, `messages` the whole
@@ -93,8 +105,14 @@ export interface MailSession {
   renameMailbox(from: string, to: string): Promise<void>;
   deleteMailbox(name: string): Promise<void>;
   fetchOlder(mailbox: string, uidValidity: number, beforeUid: number, limit: number): Promise<MessageSummary[]>;
-  fetchBody(mailbox: string, uidValidity: number, uid: number, allowRemote: boolean): Promise<MessageBody>;
-  fetchAttachment(mailbox: string, uidValidity: number, uid: number, attachment: AttachmentInfo): Promise<ArrayBuffer>;
+  fetchBody(mailbox: string, uidValidity: number, uid: number, allowRemote: boolean, keyring: Keyring): Promise<MessageBody>;
+  fetchAttachment(
+    mailbox: string,
+    uidValidity: number,
+    uid: number,
+    attachment: AttachmentInfo,
+    secretKeys: string[],
+  ): Promise<ArrayBuffer>;
   setFlags(mailbox: string, uidValidity: number, uids: number[], add: Partial<Flags>, remove: Partial<Flags>): Promise<void>;
   moveMessages(mailbox: string, uidValidity: number, uids: number[], destination: string): Promise<MailboxUids | undefined>;
   deleteMessages(mailbox: string, uidValidity: number, uids: number[]): Promise<void>;
@@ -131,7 +149,11 @@ export interface MailStore {
   removeMessages(refs: MessageRef[]): Promise<void>;
   oldest(account: string, mailbox: string): Promise<Oldest | undefined>;
   cachedBody(message: MessageRef, allowRemote: boolean): Promise<MessageBody | undefined>;
-  fetchBody(session: MailSession, message: MessageRef, allowRemote: boolean): Promise<MessageBody>;
+  fetchBody(session: MailSession, message: MessageRef, allowRemote: boolean, secretKeys: string[]): Promise<MessageBody>;
+  savePublicKeys(keys: PgpKey[]): Promise<void>;
+  publicKeys(): Promise<PgpKey[]>;
+  deletePublicKey(fingerprint: string): Promise<void>;
+  forgetSecuredBodies(): Promise<void>;
   blockedCount(message: MessageRef): Promise<number | undefined>;
   seenAddresses(): Promise<Address[]>;
   search(boxes: MailboxRef[], query: SearchQuery, limit: number): Promise<StoredMessage[]>;
@@ -176,6 +198,9 @@ export interface Core {
   updateContact(config: AccountConfig, contact: Contact, draft: ContactDraft): Promise<Contact>;
   deleteContact(config: AccountConfig, href: string, etag: string | undefined): Promise<void>;
   unsubscribeOneClick(url: string): Promise<void>;
+  pgpGenerateKey(name: string, email: string): PgpKey;
+  pgpImportSecretKeys(data: ArrayBuffer, passphrase: string): PgpKey[];
+  pgpReadPublicKeys(data: ArrayBuffer): PgpKey[];
   openStore(path: string): Promise<MailStore>;
   openStoreWith(run: (request: ArrayBuffer) => Promise<ArrayBuffer>, database: string): Promise<MailStore>;
 }

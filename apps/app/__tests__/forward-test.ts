@@ -10,6 +10,7 @@ const mockSession = {
   },
 };
 
+jest.mock('@/encryption/keys', () => ({ secretKeysOf: async () => [] }));
 jest.mock('@/mail/session', () => ({
   withSession: (_account: string, run: (s: Partial<MailSession>) => Promise<unknown>) => run(mockSession),
 }));

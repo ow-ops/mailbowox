@@ -87,4 +87,15 @@ describe('mergeDocuments', () => {
     expect(mergeDocuments(local, doc({})).document.themes?.value.appearance).toBe('dark');
     expect(mergeDocuments(doc({}), local)).toMatchObject({ document: { themes: { updatedAt: 2 } }, changed: false });
   });
+
+  it('takes the newest change per key, so a removal on one device outlives an older copy on another', () => {
+    const key = (fingerprint: string) => ({ armored: '', fingerprint, emails: ['a@x'], userIds: [], createdAt: 0 });
+    const local = { ...doc({}), keys: { A: { account: 'a@x', updatedAt: 3, key: null }, B: { account: 'a@x', updatedAt: 1, key: key('B') } } };
+    const remote = { ...doc({}), keys: { A: { account: 'a@x', updatedAt: 2, key: key('A') }, C: { account: 'a@x', updatedAt: 1, key: key('C') } } };
+    const { document, changed } = mergeDocuments(local, remote);
+    expect(changed).toBe(true);
+    expect(document.keys?.A.key).toBeNull();
+    expect(Object.keys(document.keys ?? {}).sort()).toEqual(['A', 'B', 'C']);
+    expect(mergeDocuments(doc({}), remote)).toMatchObject({ document: { keys: remote.keys }, changed: false });
+  });
 });

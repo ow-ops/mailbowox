@@ -1,3 +1,4 @@
+import type { MessageBody } from '@/core';
 import i18n, { t } from '@/i18n';
 import { printDocument } from '@/mail/print-document';
 import type { StoredItem } from '@/mail/refs';
@@ -26,10 +27,11 @@ const item = (subject: string, from: string): StoredItem => ({
   },
 });
 
-const body = (fields: { html?: string; text?: string }) => ({
+const body = (fields: { html?: string; text?: string }): MessageBody => ({
   uid: 1,
   hasRemoteContent: false,
   blockedRemote: 0,
+  encryption: 'none',
   trackers: [],
   attachments: [],
   listUnsubscribe: [],

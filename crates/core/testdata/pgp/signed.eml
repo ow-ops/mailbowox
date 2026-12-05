@@ -1,0 +1,24 @@
+From: Alice <alice@example.org>
+To: Bob <bob@example.org>
+Subject: Signed
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha512; protocol="application/pgp-signature"; boundary="sig"
+
+--sig
+Content-Type: text/plain; charset=utf-8
+
+Signed, not sealed.
+
+--sig
+Content-Type: application/pgp-signature; name="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+
+iKQEABYKAEwWIQSjKFW1C0H7fOUBnx/1a9yS/cDapwUCaxND2xsUgAAAAAAEAA5t
+YW51MiwyLjUrMS4xMiwwLDMSHGFsaWNlQGV4YW1wbGUub3JnAAoJEPVr3JL9wNqn
+c68A/2Sc4ZyN3Rq6huD9g+knoSNAnSGDnJrNYdSKMFpPgjBZAP0bnbo5zvlJ9cmk
+JBDpDXlbCFsrHiI1t04hzR6MSdVwBg==
+=PAQE
+-----END PGP SIGNATURE-----
+
+--sig--

@@ -14,6 +14,7 @@ import { Row, Section, SettingsScreen } from '@/components/settings';
 import { useThemeState } from '@/hooks/use-theme';
 import { core, type ServerConfig } from '@/core';
 import { explainError } from '@/core/errors';
+import { useOwnKeys } from '@/encryption/keys';
 import { closeSession } from '@/mail/session';
 import { signatureHtml } from '@/mail/rich';
 import { confirmAction } from '@/utils/dialog';
@@ -34,6 +35,7 @@ function AccountSettings({ account }: { account: Account }) {
   const hue = useAccountHues()[account.email.toLowerCase()];
   const several = useAccounts().length > 1;
   const ownTheme = !!useThemeState().byAccount[account.email.toLowerCase()];
+  const keys = useOwnKeys(account.email);
   const { oauth } = account;
   const signInAgain = useMutation({
     mutationFn: async () => {
@@ -53,8 +55,9 @@ function AccountSettings({ account }: { account: Account }) {
   const server = ({ host, port, security }: ServerConfig) =>
     t('settings.account.server', { host, port, security: t(`accounts.servers.security.${security}`) });
 
+  const removal = t('settings.accounts.removeConfirm', { email: account.email });
   const remove = () =>
-    confirmAction(t('settings.accounts.removeConfirm', { email: account.email }), t('settings.accounts.remove'), () => {
+    confirmAction(keys.length ? `${removal} ${t('settings.accounts.removeKeys')}` : removal, t('settings.accounts.remove'), () => {
       router.back();
       recordRemoval(account.email);
       forgetAccount(account).catch((error: unknown) => showError(t('common.actionFailed'), explainError(error).summary));
@@ -143,6 +146,14 @@ function AccountSettings({ account }: { account: Account }) {
           detail={account.signature ? core.htmlToText(signatureHtml(account.signature)).split('\n')[0] : t('settings.signature.none')}
           chevron
           onPress={() => router.push({ pathname: '/signature', params: { account: account.id } })}
+        />
+      </Section>
+
+      <Section>
+        <Row
+          title={t('settings.encryption.title')}
+          chevron
+          onPress={() => router.push({ pathname: '/encryption', params: { account: account.id } })}
         />
       </Section>
 

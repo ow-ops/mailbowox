@@ -153,6 +153,9 @@ function RootStack() {
         <Stack.Screen name="account" />
         <Stack.Screen name="identity" options={{ title: t('settings.identity.title') }} />
         <Stack.Screen name="signature" options={{ title: t('settings.signature.title') }} />
+        <Stack.Screen name="encryption" />
+        <Stack.Screen name="pgp-import" options={{ title: t('settings.encryption.import') }} />
+        <Stack.Screen name="public-keys" />
         <Stack.Screen name="account-name" options={{ title: t('settings.account.name') }} />
         <Stack.Screen name="folder-name" options={{ title: t('mail.folders.name') }} />
         <Stack.Screen name="remote-senders" />

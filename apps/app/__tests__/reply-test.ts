@@ -30,6 +30,7 @@ const body = (text: string, attachments: AttachmentInfo[] = []): MessageBody => 
   text,
   hasRemoteContent: false,
   blockedRemote: 0,
+  encryption: 'none',
   trackers: [],
   listUnsubscribe: [], listUnsubscribeOneClick: false,
   attachments,

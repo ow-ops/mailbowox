@@ -1,0 +1,340 @@
+//! OpenPGP (RFC 9580): the account's keys, and the mail they open and the
+//! signatures they check.
+
+use std::io::Cursor;
+
+use pgp::{
+    composed::{
+        ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, DetachedSignature,
+        EncryptionCaps, KeyType, Message, PublicOrSecret, SecretKeyParamsBuilder, SignedPublicKey,
+        SignedPublicSubKey, SignedSecretKey, SubkeyParamsBuilder, TheRing,
+    },
+    crypto::ecc_curve::ECCCurve,
+    packet::Signature,
+    types::{KeyDetails, Password, VerifyingKey},
+};
+use rand::rngs::OsRng;
+
+use crate::{
+    error::CoreError,
+    types::{Keyring, PgpKey, SignatureCheck, SignatureStatus},
+};
+
+/// A `Keyring` read. Keys that don't parse are left out: each was read when
+/// it was imported.
+pub(crate) struct Keys {
+    secret: Vec<SignedSecretKey>,
+    public: Vec<SignedPublicKey>,
+}
+
+impl Keys {
+    pub(crate) fn new(keyring: &Keyring) -> Self {
+        Self {
+            secret: keyring
+                .secret
+                .iter()
+                .filter_map(|armored| SignedSecretKey::from_string(armored).ok())
+                .map(|(key, _)| key)
+                .collect(),
+            public: keyring
+                .public
+                .iter()
+                .filter_map(|armored| SignedPublicKey::from_string(armored).ok())
+                .map(|(key, _)| key)
+                .collect(),
+        }
+    }
+
+    /// Others' keys, then the account's own, which sign what it sent.
+    fn signers(&self) -> impl Iterator<Item = SignedPublicKey> + '_ {
+        self.public
+            .iter()
+            .cloned()
+            .chain(self.secret.iter().map(SignedSecretKey::to_public_key))
+    }
+}
+
+/// A new key for `user_id` (`Name <address>`): Ed25519 to certify and sign,
+/// X25519 to encrypt to. Version 4, which every OpenPGP program reads.
+pub(crate) fn generate(user_id: &str) -> Result<PgpKey, CoreError> {
+    let encryption = SubkeyParamsBuilder::default()
+        .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
+        .can_encrypt(EncryptionCaps::All)
+        .build()
+        .map_err(CoreError::protocol)?;
+    let key = SecretKeyParamsBuilder::default()
+        .key_type(KeyType::Ed25519Legacy)
+        .can_certify(true)
+        .can_sign(true)
+        .primary_user_id(user_id.into())
+        .subkeys(vec![encryption])
+        .build()
+        .map_err(CoreError::protocol)?
+        .generate(OsRng)
+        .map_err(CoreError::protocol)?;
+    secret_key(&key)
+}
+
+/// The secret keys in `data`, armored or binary, without the passphrase that
+/// protected them: the secret store keeps them from then on. `Auth` when a
+/// key is protected and `passphrase` doesn't open it.
+pub(crate) fn import_secret(data: &[u8], passphrase: &str) -> Result<Vec<PgpKey>, CoreError> {
+    let password = Password::from(passphrase);
+    let locked = |_| CoreError::Auth {
+        message: "the passphrase does not open the key".to_owned(),
+    };
+    let mut keys = Vec::new();
+    for key in read(data)? {
+        let PublicOrSecret::Secret(mut key) = key else {
+            continue;
+        };
+        key.primary_key.remove_password(&password).map_err(locked)?;
+        for subkey in &mut key.secret_subkeys {
+            subkey.key.remove_password(&password).map_err(locked)?;
+        }
+        keys.push(secret_key(&key)?);
+    }
+    if keys.is_empty() {
+        return Err(CoreError::invalid("no secret key found"));
+    }
+    Ok(keys)
+}
+
+/// The public keys in `data`, armored or binary; a secret key gives its public half.
+pub(crate) fn read_public(data: &[u8]) -> Result<Vec<PgpKey>, CoreError> {
+    let keys: Vec<PgpKey> = read(data)?
+        .into_iter()
+        .map(|key| match key {
+            PublicOrSecret::Public(key) => public_key(&key),
+            PublicOrSecret::Secret(key) => public_key(&key.to_public_key()),
+        })
+        .collect::<Result<_, _>>()?;
+    if keys.is_empty() {
+        return Err(CoreError::invalid("no key found"));
+    }
+    Ok(keys)
+}
+
+/// Keys whose self-signatures hold; others are dropped.
+fn read(data: &[u8]) -> Result<Vec<PublicOrSecret>, CoreError> {
+    let (keys, _) = PublicOrSecret::from_reader_many(Cursor::new(data))
+        .map_err(|err| CoreError::invalid(format!("not an OpenPGP key: {err}")))?;
+    Ok(keys
+        .filter_map(Result::ok)
+        .filter(|key| key.verify_bindings().is_ok())
+        .collect())
+}
+
+fn secret_key(key: &SignedSecretKey) -> Result<PgpKey, CoreError> {
+    let public = key.to_public_key();
+    Ok(PgpKey {
+        armored: key
+            .to_armored_string(ArmorOptions::default())
+            .map_err(CoreError::protocol)?,
+        ..public_key(&public)?
+    })
+}
+
+fn public_key(key: &SignedPublicKey) -> Result<PgpKey, CoreError> {
+    let user_ids: Vec<String> = key
+        .details
+        .users
+        .iter()
+        .filter_map(|user| user.id.as_str().map(str::to_owned))
+        .collect();
+    Ok(PgpKey {
+        armored: key
+            .to_armored_string(ArmorOptions::default())
+            .map_err(CoreError::protocol)?,
+        fingerprint: format!("{:X}", key.fingerprint()),
+        emails: emails(key).collect(),
+        user_ids,
+        created_at: i64::from(key.created_at().as_secs()),
+    })
+}
+
+/// The address a user ID names: `Name <address>`, or a bare address.
+fn email(user_id: &str) -> Option<String> {
+    let address = match user_id.rsplit_once('<') {
+        Some((_, rest)) => rest.split_once('>')?.0,
+        None => user_id,
+    }
+    .trim();
+    address.contains('@').then(|| address.to_lowercase())
+}
+
+/// The plaintext of an OpenPGP message encrypted to one of the account's
+/// keys, and the check of a signature it carries. `None` when none of them
+/// opens it or it fails its integrity check: no plaintext comes out before
+/// the whole of it passed.
+pub(crate) fn decrypt(
+    data: &[u8],
+    keys: &Keys,
+    sender: &str,
+) -> Option<(Vec<u8>, Option<SignatureCheck>)> {
+    let (message, _) = Message::from_reader(Cursor::new(data)).ok()?;
+    let password = Password::empty();
+    let ring = TheRing {
+        secret_keys: keys.secret.iter().collect(),
+        key_passwords: vec![&password; keys.secret.len()],
+        // GnuPG 2.4 and later write this to keys it made itself; it is
+        // authenticated like the standard formats.
+        decrypt_options: DecryptionOptions::new().enable_gnupg_aead(),
+        ..TheRing::default()
+    };
+    let (mut message, _) = message.decrypt_the_ring(ring, true).ok()?;
+    if message.is_compressed() {
+        message = message.decompress().ok()?;
+    }
+    let plaintext = message.as_data_vec().ok()?;
+    let signature = match &message {
+        Message::Signed { reader, .. } => Some(check(reader.signature(0), keys, sender, |key| {
+            message.verify(key.dyn_key()).is_ok()
+        })),
+        _ => None,
+    };
+    Some((plaintext, signature))
+}
+
+/// A detached signature (`application/pgp-signature`) over `content`.
+pub(crate) fn verify_detached(
+    content: &[u8],
+    signature: &[u8],
+    keys: &Keys,
+    sender: &str,
+) -> SignatureCheck {
+    let Ok((signature, _)) = DetachedSignature::from_armor_single(Cursor::new(signature)) else {
+        return SignatureCheck {
+            status: SignatureStatus::Invalid,
+            fingerprint: None,
+        };
+    };
+    check(Some(&signature.signature), keys, sender, |key| {
+        match key {
+            Component::Primary(key) => signature.verify(key, content),
+            Component::Subkey(key) => signature.verify(key, content),
+        }
+        .is_ok()
+    })
+}
+
+/// The text of a cleartext-signed message, and the check of its signature.
+pub(crate) fn verify_cleartext(
+    text: &str,
+    keys: &Keys,
+    sender: &str,
+) -> Option<(String, SignatureCheck)> {
+    let (message, _) = CleartextSignedMessage::from_string(text).ok()?;
+    let check = check(message.signatures().first(), keys, sender, |key| {
+        match key {
+            Component::Primary(key) => message.verify(key),
+            Component::Subkey(key) => message.verify(key),
+        }
+        .is_ok()
+    });
+    Some((message.signed_text(), check))
+}
+
+/// A key that may have made a signature: rPGP checks each kind on its own.
+#[derive(Clone, Copy)]
+enum Component<'a> {
+    Primary(&'a SignedPublicKey),
+    Subkey(&'a SignedPublicSubKey),
+}
+
+impl<'a> Component<'a> {
+    fn dyn_key(self) -> &'a dyn VerifyingKey {
+        match self {
+            Self::Primary(key) => key,
+            Self::Subkey(key) => key,
+        }
+    }
+}
+
+/// Which of the keys made `signature`, by the issuer it names, and whether
+/// `verify` holds for it.
+fn check(
+    signature: Option<&Signature>,
+    keys: &Keys,
+    sender: &str,
+    verify: impl Fn(Component<'_>) -> bool,
+) -> SignatureCheck {
+    let issued_by = |key: &dyn VerifyingKey| {
+        signature.is_some_and(|signature| {
+            signature.issuer_fingerprint().contains(&&key.fingerprint())
+                || signature.issuer_key_id().contains(&&key.legacy_key_id())
+        })
+    };
+    for key in keys.signers() {
+        let components = std::iter::once(Component::Primary(&key))
+            .chain(key.public_subkeys.iter().map(Component::Subkey));
+        for component in components {
+            if !issued_by(component.dyn_key()) {
+                continue;
+            }
+            let status = if !verify(component) {
+                SignatureStatus::Invalid
+            } else if emails(&key).any(|email| email == sender) {
+                SignatureStatus::Valid
+            } else {
+                SignatureStatus::OtherSigner
+            };
+            return SignatureCheck {
+                status,
+                fingerprint: Some(format!("{:X}", key.fingerprint())),
+            };
+        }
+    }
+    SignatureCheck {
+        status: SignatureStatus::UnknownKey,
+        fingerprint: None,
+    }
+}
+
+fn emails(key: &SignedPublicKey) -> impl Iterator<Item = String> + '_ {
+    key.details
+        .users
+        .iter()
+        .filter_map(|user| user.id.as_str().and_then(email))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{generate, import_secret, read_public};
+    use crate::error::CoreError;
+
+    #[test]
+    fn a_new_key_names_its_address_and_gives_its_public_half() {
+        let key = generate("Bob <Bob@Example.org>").expect("a key");
+        assert_eq!(key.emails, ["bob@example.org"]);
+        assert!(key.armored.contains("PRIVATE KEY BLOCK"));
+        let [public] = read_public(key.armored.as_bytes())
+            .expect("a key")
+            .try_into()
+            .ok()
+            .expect("one key");
+        assert_eq!(public.fingerprint, key.fingerprint);
+        assert!(public.armored.contains("PUBLIC KEY BLOCK"));
+    }
+
+    #[test]
+    fn a_protected_key_needs_its_passphrase_and_is_kept_without_it() {
+        let exported = include_bytes!("../testdata/pgp/bob.sec.asc");
+        assert!(matches!(
+            import_secret(exported, "wrong"),
+            Err(CoreError::Auth { .. })
+        ));
+        let [key] = import_secret(exported, "bob passphrase")
+            .expect("opened")
+            .try_into()
+            .ok()
+            .expect("one key");
+        assert_eq!(key.emails, ["bob@example.org"]);
+        // Freed of the passphrase: it opens with none.
+        import_secret(key.armored.as_bytes(), "").unwrap();
+        assert!(matches!(
+            import_secret(include_bytes!("../testdata/pgp/alice.pub.asc"), ""),
+            Err(CoreError::Invalid { .. })
+        ));
+    }
+}

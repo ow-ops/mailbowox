@@ -14,8 +14,10 @@ import type {
   MailItem,
   MailSession,
   MailStore,
+  MessageBody,
   MessageSummary,
   OAuthProvider,
+  PgpKey,
   QueuedMessage,
   Security,
   ServerConfig,
@@ -66,6 +68,17 @@ const toFilter = (filter: ListFilter): native.ListFilter => ({
   since: filter.since === undefined ? undefined : BigInt(filter.since),
   category: filter.category === undefined ? undefined : toCategory(filter.category),
 });
+const fromBody = ({ encryption, signature, ...body }: native.MessageBody): MessageBody => ({
+  ...body,
+  encryption: uncapitalize(native.Encryption[encryption]) as MessageBody['encryption'],
+  signature: signature && {
+    ...signature,
+    status: uncapitalize(native.SignatureStatus[signature.status]) as NonNullable<MessageBody['signature']>['status'],
+  },
+});
+const fromPgpKey = (key: native.PgpKey): PgpKey => ({ ...key, createdAt: Number(key.createdAt) });
+const toPgpKey = (key: PgpKey): native.PgpKey => ({ ...key, createdAt: BigInt(key.createdAt) });
+
 const fromStored = (message: native.StoredMessage) => ({ ...message, summary: fromSummary(message.summary) });
 const fromConversation = (c: native.Conversation) => ({
   latest: fromStored(c.latest),
@@ -140,8 +153,10 @@ function wrap(session: native.MailSessionLike): MailSession {
     deleteMailbox: (name) => session.deleteMailbox(name),
     fetchOlder: async (mailbox, uidValidity, beforeUid, limit) =>
       (await session.fetchOlder(mailbox, uidValidity, beforeUid, limit)).map(fromSummary),
-    fetchBody: (mailbox, uidValidity, uid, allowRemote) => session.fetchBody(mailbox, uidValidity, uid, allowRemote),
-    fetchAttachment: (mailbox, uidValidity, uid, attachment) => session.fetchAttachment(mailbox, uidValidity, uid, attachment),
+    fetchBody: async (mailbox, uidValidity, uid, allowRemote, keyring) =>
+      fromBody(await session.fetchBody(mailbox, uidValidity, uid, allowRemote, keyring)),
+    fetchAttachment: (mailbox, uidValidity, uid, attachment, secretKeys) =>
+      session.fetchAttachment(mailbox, uidValidity, uid, attachment, secretKeys),
     setFlags: (mailbox, uidValidity, uids, add, remove) =>
       session.setFlags(mailbox, uidValidity, uids, { ...noFlags, ...add }, { ...noFlags, ...remove }),
     moveMessages: (mailbox, uidValidity, uids, destination) => session.moveMessages(mailbox, uidValidity, uids, destination),
@@ -201,8 +216,16 @@ function wrapStore(store: native.MailStoreLike): MailStore {
       const found = await store.oldest(account, mailbox);
       return found && { ...found, date: Number(found.date) };
     },
-    cachedBody: (message, allowRemote) => store.cachedBody(message, allowRemote),
-    fetchBody: (session, message, allowRemote) => store.fetchBody(nativeOf(session), message, allowRemote),
+    cachedBody: async (message, allowRemote) => {
+      const found = await store.cachedBody(message, allowRemote);
+      return found && fromBody(found);
+    },
+    fetchBody: async (session, message, allowRemote, secretKeys) =>
+      fromBody(await store.fetchBody(nativeOf(session), message, allowRemote, secretKeys)),
+    savePublicKeys: (keys) => store.savePublicKeys(keys.map(toPgpKey)),
+    publicKeys: async () => (await store.publicKeys()).map(fromPgpKey),
+    deletePublicKey: (fingerprint) => store.deletePublicKey(fingerprint),
+    forgetSecuredBodies: () => store.forgetSecuredBodies(),
     blockedCount: (message) => store.blockedCount(message),
     seenAddresses: () => store.seenAddresses(),
     search: async (boxes, query, limit) => (await store.search(boxes, query, limit)).map(fromStored),
@@ -261,6 +284,9 @@ export const core = explainErrors<Core>({
   updateContact: (config, contact, draft) => native.updateContact(toConfig(config), contact, draft),
   deleteContact: (config, href, etag) => native.deleteContact(toConfig(config), href, etag),
   unsubscribeOneClick: (url) => native.unsubscribeOneClick(url),
+  pgpGenerateKey: (name, email) => fromPgpKey(native.pgpGenerateKey(name, email)),
+  pgpImportSecretKeys: (data, passphrase) => native.pgpImportSecretKeys(data, passphrase).map(fromPgpKey),
+  pgpReadPublicKeys: (data) => native.pgpReadPublicKeys(data).map(fromPgpKey),
   openStore: async (path) => wrapStore(await native.MailStore.open(path)),
   openStoreWith: async (run, database) => wrapStore(await native.MailStore.openWith({ run: (request) => run(request) }, database)),
 });

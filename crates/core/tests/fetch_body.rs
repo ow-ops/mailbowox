@@ -1,6 +1,9 @@
 mod common;
 
-use mailbowox_core::{AttachmentInfo, Flags, OutgoingAttachment, build_message};
+use mailbowox_core::{
+    AttachmentInfo, Encryption, Flags, Keyring, OutgoingAttachment, SignatureStatus, build_message,
+    pgp_import_secret_keys, pgp_read_public_keys,
+};
 
 #[tokio::test]
 async fn fetch_body_sanitises_html_and_lists_attachments() {
@@ -34,7 +37,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
     let uid_validity = common::uid_validity(&alice, "INBOX").await;
 
     let body = alice
-        .fetch_body("INBOX".into(), uid_validity, uid, false)
+        .fetch_body("INBOX".into(), uid_validity, uid, false, Keyring::default())
         .await
         .expect("body");
     let html = body.html.expect("an html part");
@@ -55,7 +58,13 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
     // The message is mixed(alternative(text, html), notes, other).
     assert_eq!(attachment.section.as_deref(), Some("2"));
     let bytes = alice
-        .fetch_attachment("INBOX".into(), uid_validity, uid, attachment.clone())
+        .fetch_attachment(
+            "INBOX".into(),
+            uid_validity,
+            uid,
+            attachment.clone(),
+            Vec::new(),
+        )
         .await
         .expect("attachment");
     assert_eq!(bytes, b"attached bytes");
@@ -66,7 +75,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
         ..attachment.clone()
     };
     let bytes = alice
-        .fetch_attachment("INBOX".into(), uid_validity, uid, by_section)
+        .fetch_attachment("INBOX".into(), uid_validity, uid, by_section, Vec::new())
         .await
         .expect("attachment by its section");
     assert_eq!(bytes, b"attached bytes");
@@ -77,7 +86,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
         ..attachment.clone()
     };
     let bytes = alice
-        .fetch_attachment("INBOX".into(), uid_validity, uid, misplaced)
+        .fetch_attachment("INBOX".into(), uid_validity, uid, misplaced, Vec::new())
         .await
         .expect("attachment from the whole message");
     assert_eq!(bytes, b"attached bytes");
@@ -87,7 +96,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
     assert!(summary.has_attachments);
 
     let allowed = alice
-        .fetch_body("INBOX".into(), uid_validity, uid, true)
+        .fetch_body("INBOX".into(), uid_validity, uid, true, Keyring::default())
         .await
         .expect("body");
     assert!(
@@ -106,11 +115,67 @@ async fn fetching_a_missing_uid_is_not_found() {
     let alice = common::connect("alice").await;
     let uid_validity = common::uid_validity(&alice, "INBOX").await;
     let err = alice
-        .fetch_body("INBOX".into(), uid_validity, u32::MAX - 1, false)
+        .fetch_body(
+            "INBOX".into(),
+            uid_validity,
+            u32::MAX - 1,
+            false,
+            Keyring::default(),
+        )
         .await
         .expect_err("no such message");
     assert!(
         matches!(err, mailbowox_core::CoreError::NotFound { .. }),
         "{err:?}"
     );
+}
+
+#[tokio::test]
+async fn mail_encrypted_by_gnupg_opens_from_the_server_with_its_attachment() {
+    let Some(()) = common::local_server() else {
+        return;
+    };
+    let secret: Vec<String> = pgp_import_secret_keys(
+        include_bytes!("../testdata/pgp/bob.sec.asc").to_vec(),
+        "bob passphrase".into(),
+    )
+    .expect("Bob's key")
+    .into_iter()
+    .map(|key| key.armored)
+    .collect();
+    let public = pgp_read_public_keys(include_bytes!("../testdata/pgp/alice.pub.asc").to_vec())
+        .expect("Alice's key")
+        .into_iter()
+        .map(|key| key.armored)
+        .collect();
+
+    let bob = common::connect("bob").await;
+    let raw = include_bytes!("../testdata/pgp/encrypted-signed.eml").to_vec();
+    let uid = bob
+        .append("INBOX".into(), raw, Flags::default())
+        .await
+        .expect("append")
+        .expect("UIDPLUS");
+    let uid_validity = common::uid_validity(&bob, "INBOX").await;
+    let keyring = Keyring {
+        secret: secret.clone(),
+        public,
+    };
+    let body = bob
+        .fetch_body("INBOX".into(), uid_validity, uid, false, keyring)
+        .await
+        .expect("body");
+    assert_eq!(body.encryption, Encryption::Decrypted);
+    assert_eq!(
+        body.signature.map(|check| check.status),
+        Some(SignatureStatus::Valid)
+    );
+    let [pdf] = body.attachments.as_slice() else {
+        panic!("one attachment: {:?}", body.attachments);
+    };
+    let bytes = bob
+        .fetch_attachment("INBOX".into(), uid_validity, uid, pdf.clone(), secret)
+        .await
+        .expect("the attachment");
+    assert_eq!(bytes, b"PDF");
 }

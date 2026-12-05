@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 
 import type { SyncedAccount } from '@/accounts/store';
+import { ownKeysSchema, type OwnKeys } from '@/encryption/schema';
 import { t } from '@/i18n';
 import { prefsSchema, type Prefs } from '@/prefs/store';
 import { themeStateSchema, type ThemeState } from '@/theme/store';
@@ -31,6 +32,8 @@ const schema = v.looseObject({
   prefs: v.looseObject({ updatedAt: v.number(), value: prefsSchema }),
   // Absent from vaults written before themes synced.
   themes: v.optional(v.looseObject({ updatedAt: v.number(), value: themeStateSchema })),
+  // Absent from vaults written before OpenPGP keys synced.
+  keys: v.optional(ownKeysSchema),
 });
 
 // A removed account stays as an entry with no account, so the removal outlives older copies on other devices.
@@ -40,27 +43,36 @@ export type VaultDocument = {
   accounts: Record<string, AccountEntry>;
   prefs: { updatedAt: number; value: Prefs };
   themes?: { updatedAt: number; value: ThemeState };
+  keys?: OwnKeys;
 };
 
-// Newest change wins, per account and for the prefs and the themes as a whole; a tie keeps the remote copy.
-export function mergeDocuments(local: VaultDocument, remote: VaultDocument) {
-  const accounts = { ...remote.accounts };
+// Each entry keeps its own time, so the newest copy of each wins; a tie keeps the remote copy.
+function mergeEntries<T extends { updatedAt: number }>(local: Record<string, T>, remote: Record<string, T>) {
+  const merged = { ...remote };
   let changed = false;
-  for (const [email, entry] of Object.entries(local.accounts)) {
-    if (accounts[email] && accounts[email].updatedAt >= entry.updatedAt) continue;
-    accounts[email] = entry;
+  for (const [id, entry] of Object.entries(local)) {
+    if (merged[id] && merged[id].updatedAt >= entry.updatedAt) continue;
+    merged[id] = entry;
     changed = true;
   }
+  return { merged, changed };
+}
+
+// Newest change wins, per account, per key, and for the prefs and the themes as a whole.
+export function mergeDocuments(local: VaultDocument, remote: VaultDocument) {
+  const accounts = mergeEntries(local.accounts, remote.accounts);
+  const keys = mergeEntries(local.keys ?? {}, remote.keys ?? {});
   const localPrefs = local.prefs.updatedAt > remote.prefs.updatedAt;
   const localThemes = (local.themes?.updatedAt ?? 0) > (remote.themes?.updatedAt ?? 0);
   return {
     document: {
       ...remote,
-      accounts,
+      accounts: accounts.merged,
       prefs: localPrefs ? local.prefs : remote.prefs,
       themes: localThemes ? local.themes : remote.themes,
+      keys: keys.changed ? keys.merged : remote.keys,
     },
-    changed: changed || localPrefs || localThemes,
+    changed: accounts.changed || keys.changed || localPrefs || localThemes,
   };
 }
 

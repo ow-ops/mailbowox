@@ -1,34 +1,79 @@
 use std::collections::{HashMap, HashSet};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mail_parser::{MessageParser, MessagePart, MessageRef, PartKind};
+use mail_parser::{Message, MessageParser, MessagePart, MessageRef, PartKind};
 
 use crate::{
     error::CoreError,
+    pgp::{self, Keys},
     sanitize::sanitize_html_with,
-    types::{AttachmentInfo, MessageBody},
+    types::{AttachmentInfo, Encryption, Keyring, MessageBody, SignatureCheck},
 };
 
 pub(crate) fn message_body(
     uid: u32,
     raw: &[u8],
     allow_remote: bool,
+    keyring: &Keyring,
 ) -> Result<MessageBody, CoreError> {
-    let message = MessageParser::new()
-        .parse(raw)
-        .ok_or_else(|| CoreError::protocol("the message could not be parsed"))?;
+    let message = parse(raw)?;
     let root = message.root();
+    let opened = open(&message, &Keys::new(keyring));
+    let list_unsubscribe = root.headers().list_unsubscribe().map_or_default(|urls| {
+        urls.mailboxes()
+            .filter_map(|url| url.address().map(Into::into))
+            .collect()
+    });
+    let list_unsubscribe_one_click = root
+        .headers()
+        .get("List-Unsubscribe-Post")
+        .and_then(|header| header.value().as_text())
+        .is_some_and(|value| {
+            value
+                .trim()
+                .eq_ignore_ascii_case("List-Unsubscribe=One-Click")
+        });
+    let inner;
+    let shown = match &opened.content {
+        Content::Same => &message,
+        Content::Inner(entity) => {
+            inner = parse(entity)?;
+            &inner
+        }
+        Content::Unreadable => {
+            return Ok(MessageBody {
+                uid,
+                html: None,
+                text: None,
+                has_remote_content: false,
+                blocked_remote: 0,
+                trackers: Vec::new(),
+                attachments: Vec::new(),
+                list_unsubscribe,
+                list_unsubscribe_one_click,
+                encryption: opened.encryption,
+                signature: None,
+            });
+        }
+    };
+    let shown_root = shown.root();
 
-    let html = root
+    let html = shown_root
         .html_body()
         .find(|part| matches!(part.kind(), PartKind::Html))
         .and_then(|part| part.text())
-        .map(|html| sanitize_html_with(&html, allow_remote, inline_images(&message)));
+        .map(|html| sanitize_html_with(&html, allow_remote, inline_images(shown)));
 
-    let attachments = attachments(root, html.as_ref().map(|html| &html.shown));
+    let mut attachments = attachments(shown_root, html.as_ref().map(|html| &html.shown));
+    if !matches!(opened.content, Content::Same) {
+        // The server holds the parts encrypted or wrapped, under other numbers.
+        for attachment in &mut attachments {
+            attachment.section = None;
+        }
+    }
     Ok(MessageBody {
         uid,
-        text: root.body_text(0).map(Into::into),
+        text: shown_root.body_text(0).map(Into::into),
         has_remote_content: html.as_ref().is_some_and(|html| html.has_remote_content),
         blocked_remote: html.as_ref().map_or(0, |html| html.blocked_remote),
         trackers: html
@@ -36,36 +81,176 @@ pub(crate) fn message_body(
             .map_or_else(Vec::new, |html| html.trackers.clone()),
         html: html.map(|html| html.html),
         attachments,
-        list_unsubscribe: root.headers().list_unsubscribe().map_or_default(|urls| {
-            urls.mailboxes()
-                .filter_map(|url| url.address().map(Into::into))
-                .collect()
-        }),
-        list_unsubscribe_one_click: root
-            .headers()
-            .get("List-Unsubscribe-Post")
-            .and_then(|header| header.value().as_text())
-            .is_some_and(|value| {
-                value
-                    .trim()
-                    .eq_ignore_ascii_case("List-Unsubscribe=One-Click")
-            }),
+        list_unsubscribe,
+        list_unsubscribe_one_click,
+        encryption: opened.encryption,
+        signature: opened.signature,
     })
 }
 
-pub(crate) fn attachment(raw: &[u8], index: u32) -> Result<Vec<u8>, CoreError> {
-    let message = MessageParser::new()
-        .parse(raw)
-        .ok_or_else(|| CoreError::protocol("the message could not be parsed"))?;
-    let part = message
+pub(crate) fn attachment(raw: &[u8], index: u32, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
+    let message = parse(raw)?;
+    let opened = open(&message, &Keys::new(keyring));
+    let inner;
+    let shown = match &opened.content {
+        Content::Same => &message,
+        Content::Inner(entity) => {
+            inner = parse(entity)?;
+            &inner
+        }
+        Content::Unreadable => return Err(CoreError::not_found("the message is encrypted")),
+    };
+    let part = shown
         .part(index)
         .ok_or_else(|| CoreError::not_found(format!("no part {index}")))?;
     Ok(part.decoded().into_owned())
 }
 
+fn parse(raw: &[u8]) -> Result<Message<'_>, CoreError> {
+    MessageParser::new()
+        .parse(raw)
+        .ok_or_else(|| CoreError::protocol("the message could not be parsed"))
+}
+
+/// What a message shows once the account's keys have opened it.
+struct Opened {
+    encryption: Encryption,
+    signature: Option<SignatureCheck>,
+    content: Content,
+}
+
+enum Content {
+    Same,
+    /// A MIME entity, read in place of the message: its parts were encrypted
+    /// or signed as one.
+    Inner(Vec<u8>),
+    Unreadable,
+}
+
+/// PGP/MIME (RFC 3156), or the inline OpenPGP older clients put in a plain
+/// text message. Only the message as a whole counts, so an encrypted or
+/// signed part next to readable ones changes nothing.
+fn open(message: &Message<'_>, keys: &Keys) -> Opened {
+    let root = message.root();
+    let sender = root
+        .headers()
+        .from()
+        .and_then(|from| {
+            from.first()
+                .and_then(|address| address.address())
+                .map(str::to_lowercase)
+        })
+        .unwrap_or_default();
+    let part = root.root_part();
+    let plain = Opened {
+        encryption: Encryption::None,
+        signature: None,
+        content: Content::Same,
+    };
+    let Some(content_type) = part.content_type() else {
+        return plain;
+    };
+    let protocol = content_type.attribute("protocol").unwrap_or_default();
+    match (
+        content_type.ctype().to_ascii_lowercase().as_str(),
+        content_type
+            .subtype()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str(),
+    ) {
+        ("multipart", "encrypted")
+            if protocol.eq_ignore_ascii_case("application/pgp-encrypted") =>
+        {
+            let decrypted = part
+                .children()
+                .nth(1)
+                .and_then(|data| pgp::decrypt(&data.decoded(), keys, &sender));
+            let Some((entity, signature)) = decrypted else {
+                return Opened {
+                    encryption: Encryption::Undecryptable,
+                    signature: None,
+                    content: Content::Unreadable,
+                };
+            };
+            // Signed as a MIME part of its own before it was encrypted.
+            let signed = parse(&entity)
+                .ok()
+                .and_then(|inner| signed(inner.root().root_part(), keys, &sender));
+            let (entity, signature) = match signed {
+                Some((part, check)) => (part, signature.or(Some(check))),
+                None => (entity, signature),
+            };
+            Opened {
+                encryption: Encryption::Decrypted,
+                signature,
+                content: Content::Inner(entity),
+            }
+        }
+        ("multipart", "signed") => {
+            signed(part, keys, &sender).map_or(plain, |(entity, check)| Opened {
+                encryption: Encryption::None,
+                signature: Some(check),
+                content: Content::Inner(entity),
+            })
+        }
+        ("text", "plain") => {
+            let text = part.text().unwrap_or_default();
+            if text.contains("-----BEGIN PGP MESSAGE-----") {
+                match pgp::decrypt(text.as_bytes(), keys, &sender) {
+                    Some((plaintext, signature)) => Opened {
+                        encryption: Encryption::Decrypted,
+                        signature,
+                        content: Content::Inner(text_entity(&String::from_utf8_lossy(&plaintext))),
+                    },
+                    None => Opened {
+                        encryption: Encryption::Undecryptable,
+                        signature: None,
+                        content: Content::Unreadable,
+                    },
+                }
+            } else if text.contains("-----BEGIN PGP SIGNED MESSAGE-----") {
+                pgp::verify_cleartext(&text, keys, &sender).map_or(plain, |(text, check)| Opened {
+                    encryption: Encryption::None,
+                    signature: Some(check),
+                    content: Content::Inner(text_entity(&text)),
+                })
+            } else {
+                plain
+            }
+        }
+        _ => plain,
+    }
+}
+
+/// The signed part of a `multipart/signed` OpenPGP part, as it stands
+/// between the boundaries, and the check of its signature.
+fn signed(part: MessagePart<'_>, keys: &Keys, sender: &str) -> Option<(Vec<u8>, SignatureCheck)> {
+    let content_type = part.content_type()?;
+    let signed = content_type.ctype().eq_ignore_ascii_case("multipart")
+        && content_type.subtype()?.eq_ignore_ascii_case("signed")
+        && content_type
+            .attribute("protocol")?
+            .eq_ignore_ascii_case("application/pgp-signature");
+    if !signed {
+        return None;
+    }
+    let mut children = part.children();
+    let content = children.next()?.raw();
+    let signature = children.next()?.decoded();
+    Some((
+        content.to_vec(),
+        pgp::verify_detached(content, &signature, keys, sender),
+    ))
+}
+
+fn text_entity(text: &str) -> Vec<u8> {
+    format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{text}").into_bytes()
+}
+
 /// The images a body can show by `cid:`, as `data:` URLs by Content-ID. The reader has no
 /// other way to reach a part of the message.
-fn inline_images(message: &mail_parser::Message<'_>) -> HashMap<String, String> {
+fn inline_images(message: &Message<'_>) -> HashMap<String, String> {
     message
         .parts()
         .filter_map(|part| {
@@ -162,6 +347,7 @@ pub(crate) fn lone_part(
 #[cfg(test)]
 mod tests {
     use super::message_body;
+    use crate::types::Keyring;
 
     #[test]
     fn a_part_is_numbered_through_each_multipart_down_to_it() {
@@ -176,7 +362,7 @@ mod tests {
             "Content-Disposition: attachment; filename=report.pdf\r\n\r\nPDF\r\n",
             "--a--\r\n",
         );
-        let body = message_body(1, raw.as_bytes(), false).expect("a body");
+        let body = message_body(1, raw.as_bytes(), false, &Keyring::default()).expect("a body");
         let section = |mime_type: &str| {
             body.attachments
                 .iter()
@@ -190,6 +376,7 @@ mod tests {
             1,
             b"Subject: x\r\nContent-Type: application/pdf\r\n\r\nPDF",
             false,
+            &Keyring::default(),
         )
         .expect("a body");
         assert!(
@@ -211,7 +398,7 @@ mod tests {
             "Content-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n",
             "--b--\r\n",
         );
-        let body = message_body(1, raw.as_bytes(), false).expect("a body");
+        let body = message_body(1, raw.as_bytes(), false, &Keyring::default()).expect("a body");
         let html = body.html.expect("html");
         assert!(
             html.contains(r#"src="data:image/png;base64,iVBORw==""#),
@@ -242,7 +429,7 @@ mod tests {
             "--b--\r\n",
         );
         for raw in [plain, unused] {
-            let body = message_body(1, raw.as_bytes(), false).expect("a body");
+            let body = message_body(1, raw.as_bytes(), false, &Keyring::default()).expect("a body");
             let image = body
                 .attachments
                 .iter()
@@ -260,7 +447,7 @@ mod tests {
             "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
             "Content-Type: text/plain\r\n\r\nhi\r\n",
         );
-        let body = message_body(1, raw.as_bytes(), false).expect("a body");
+        let body = message_body(1, raw.as_bytes(), false, &Keyring::default()).expect("a body");
         assert_eq!(
             body.list_unsubscribe,
             [
@@ -274,8 +461,151 @@ mod tests {
             1,
             b"Subject: x\r\nList-Unsubscribe: <https://list.example/u>\r\n\r\nhi",
             false,
+            &Keyring::default(),
         )
         .expect("a body");
         assert!(!plain.list_unsubscribe_one_click);
+    }
+
+    mod pgp {
+        use super::message_body;
+        use crate::{
+            body::attachment,
+            pgp::import_secret,
+            types::{Encryption, Keyring, SignatureCheck, SignatureStatus},
+        };
+
+        const ALICE: &str = include_str!("../testdata/pgp/alice.pub.asc");
+        const ALICE_FINGERPRINT: &str = "A32855B50B41FB7CE5019F1FF56BDC92FDC0DAA7";
+
+        /// Bob's key, as GnuPG exported it under a passphrase.
+        fn bob() -> String {
+            let keys = import_secret(
+                include_bytes!("../testdata/pgp/bob.sec.asc"),
+                "bob passphrase",
+            )
+            .expect("the passphrase opens it");
+            keys[0].armored.clone()
+        }
+
+        fn keyring(secret: &[String], public: &[&str]) -> Keyring {
+            Keyring {
+                secret: secret.to_vec(),
+                public: public.iter().map(|key| (*key).to_owned()).collect(),
+            }
+        }
+
+        fn signed_by_alice(status: SignatureStatus) -> SignatureCheck {
+            SignatureCheck {
+                status,
+                fingerprint: Some(ALICE_FINGERPRINT.to_owned()),
+            }
+        }
+
+        #[test]
+        fn mail_encrypted_and_signed_by_gnupg_opens_with_its_attachment() {
+            let raw = include_bytes!("../testdata/pgp/encrypted-signed.eml");
+            let keys = keyring(&[bob()], &[ALICE]);
+            let body = message_body(1, raw, false, &keys).expect("a body");
+            assert_eq!(body.encryption, Encryption::Decrypted);
+            assert_eq!(
+                body.signature,
+                Some(signed_by_alice(SignatureStatus::Valid))
+            );
+            assert_eq!(
+                body.text.as_deref().map(str::trim),
+                Some("Meet at noon, Bob.")
+            );
+            let [pdf] = body.attachments.as_slice() else {
+                panic!("one attachment: {:?}", body.attachments);
+            };
+            assert_eq!(pdf.filename.as_deref(), Some("plan.pdf"));
+            assert_eq!(pdf.section, None);
+            assert_eq!(attachment(raw, pdf.index, &keys).expect("the part"), b"PDF");
+
+            let unknown = message_body(1, raw, false, &keyring(&[bob()], &[])).expect("a body");
+            assert_eq!(
+                unknown.signature,
+                Some(SignatureCheck {
+                    status: SignatureStatus::UnknownKey,
+                    fingerprint: None
+                })
+            );
+        }
+
+        #[test]
+        fn mail_encrypted_to_another_key_shows_nothing_of_itself() {
+            let raw = include_bytes!("../testdata/pgp/encrypted-signed.eml");
+            let body = message_body(1, raw, false, &Keyring::default()).expect("a body");
+            assert_eq!(body.encryption, Encryption::Undecryptable);
+            assert_eq!((body.text, body.html, body.signature), (None, None, None));
+            assert_eq!(body.attachments, []);
+            attachment(raw, 1, &Keyring::default()).unwrap_err();
+        }
+
+        #[test]
+        fn ciphertext_changed_in_transit_gives_no_plaintext() {
+            let raw = include_str!("../testdata/pgp/inline-encrypted.eml");
+            let line = raw
+                .lines()
+                .skip_while(|line| !line.starts_with("-----BEGIN PGP MESSAGE"))
+                .nth(3)
+                .expect("a line of ciphertext");
+            let changed = raw.replacen(line, &line.chars().rev().collect::<String>(), 1);
+            let body = message_body(1, changed.as_bytes(), false, &keyring(&[bob()], &[]))
+                .expect("a body");
+            assert_eq!(body.encryption, Encryption::Undecryptable);
+            assert_eq!(body.text, None);
+        }
+
+        #[test]
+        fn a_signature_holds_for_its_sender_and_breaks_with_the_content() {
+            let raw = include_str!("../testdata/pgp/signed.eml");
+            let keys = keyring(&[], &[ALICE]);
+            let body = message_body(1, raw.as_bytes(), false, &keys).expect("a body");
+            assert_eq!(body.encryption, Encryption::None);
+            assert_eq!(
+                body.signature,
+                Some(signed_by_alice(SignatureStatus::Valid))
+            );
+            assert_eq!(
+                body.text.as_deref().map(str::trim),
+                Some("Signed, not sealed.")
+            );
+
+            let changed = raw.replace("not sealed", "not sealer");
+            let body = message_body(1, changed.as_bytes(), false, &keys).expect("a body");
+            assert_eq!(
+                body.signature,
+                Some(signed_by_alice(SignatureStatus::Invalid))
+            );
+
+            let forged = raw.replace(
+                "From: Alice <alice@example.org>",
+                "From: <mallory@example.org>",
+            );
+            let body = message_body(1, forged.as_bytes(), false, &keys).expect("a body");
+            assert_eq!(
+                body.signature,
+                Some(signed_by_alice(SignatureStatus::OtherSigner))
+            );
+        }
+
+        #[test]
+        fn inline_mail_from_older_clients_opens_too() {
+            let encrypted = include_bytes!("../testdata/pgp/inline-encrypted.eml");
+            let body = message_body(1, encrypted, false, &keyring(&[bob()], &[])).expect("a body");
+            assert_eq!(body.encryption, Encryption::Decrypted);
+            assert_eq!(body.text.as_deref().map(str::trim), Some("Lunch is on me."));
+
+            let clearsigned = include_bytes!("../testdata/pgp/clearsigned.eml");
+            let body =
+                message_body(1, clearsigned, false, &keyring(&[], &[ALICE])).expect("a body");
+            assert_eq!(
+                body.signature,
+                Some(signed_by_alice(SignatureStatus::Valid))
+            );
+            assert_eq!(body.text.as_deref().map(str::trim), Some("See you there."));
+        }
     }
 }

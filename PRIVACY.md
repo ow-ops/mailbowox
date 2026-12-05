@@ -10,11 +10,11 @@ The app uses this only to show, search, send and organise your mail. It is not s
 
 ## Where it is kept
 
-On your device: your mail, your passwords, and for a Google or Microsoft account the token that keeps you signed in. The phone and desktop apps connect to your provider directly. The web app connects through a relay that only forwards encrypted traffic.
+On your device: your mail, your passwords, your OpenPGP keys and your correspondents' public keys, and for a Google or Microsoft account the token that keeps you signed in. Encrypted mail the app opened is kept decrypted on the device, so search finds it. The phone and desktop apps connect to your provider directly. The web app connects through a relay that only forwards encrypted traffic.
 
 Two opt-in features use our gateway:
 
-- **Account sync** encrypts your account settings on your device before uploading them, so the gateway can't read them. For a Google or Microsoft account they include the sign-in token.
+- **Account sync** encrypts your account settings on your device before uploading them, so the gateway can't read them. For a Google or Microsoft account they include the sign-in token. Your OpenPGP secret keys sync with them.
 - **New-mail notifications** have the gateway watch your inbox, so it holds your mail password and its operator could read your mail. Google and Microsoft accounts can't use them: the device checks those itself.
 
 [SECURITY.md](SECURITY.md) has the details.

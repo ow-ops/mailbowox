@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     error::CoreError,
-    types::{Address, MessageBody, MessageRef, SearchQuery, StoredMessage},
+    types::{Address, Keyring, MessageBody, MessageRef, SearchQuery, StoredMessage},
 };
 
 const BODY_CACHE_BYTES: i64 = 50 * 1024 * 1024;
@@ -52,23 +52,60 @@ impl MailStore {
         parse(text(row, 1)?).map(Some)
     }
 
-    /// `None` until the message has been opened.
+    /// `secret_keys` are the account's own.
     pub async fn fetch_body(
         &self,
         session: std::sync::Arc<crate::session::MailSession>,
         message: MessageRef,
         allow_remote: bool,
+        secret_keys: Vec<String>,
     ) -> Result<MessageBody, CoreError> {
+        let mut read = statement!(format!(
+            "SELECT json_extract(summary, '$.from[0].email') FROM messages WHERE {MESSAGE}"
+        ));
+        read.params.extend(message_key(&message));
+        let rows = self.rows(read).await?;
+        let sender = rows
+            .first()
+            .and_then(|row| row.first())
+            .and_then(Value::as_str);
+        let public = match sender {
+            Some(sender) => self.public_keys_of(sender).await?,
+            None => Vec::new(),
+        };
         let body = session
             .fetch_body(
                 message.mailbox.clone(),
                 message.uid_validity,
                 message.uid,
                 allow_remote,
+                Keyring {
+                    secret: secret_keys,
+                    public,
+                },
             )
             .await?;
         self.save_body(&message, &body, allow_remote).await?;
         Ok(body)
+    }
+
+    /// For when keys were added or removed: bodies that were encrypted or
+    /// signed open with the keys of the moment. Text decrypted with a key
+    /// that may be gone leaves the search index too.
+    pub async fn forget_secured_bodies(&self) -> Result<(), CoreError> {
+        let unindex = statement!(
+            "UPDATE message_text SET body = '' WHERE rowid IN (
+               SELECT m.rowid FROM messages m JOIN bodies b
+                 ON b.account = m.account AND b.mailbox = m.mailbox AND b.uid = m.uid AND b.uid_validity = m.uid_validity
+               WHERE json_extract(b.body, '$.encryption') = 'Decrypted'
+             )"
+        );
+        let forget = statement!(
+            "DELETE FROM bodies
+             WHERE json_extract(body, '$.encryption') IN ('Decrypted', 'Undecryptable')
+                OR json_extract(body, '$.signature') IS NOT NULL"
+        );
+        self.exec.batch(vec![unindex, forget]).await.map(drop)
     }
 
     pub async fn blocked_count(&self, message: MessageRef) -> Result<Option<u32>, CoreError> {

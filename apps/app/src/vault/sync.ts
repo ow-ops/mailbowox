@@ -5,6 +5,7 @@ import { forgetAccount } from '@/accounts/forget';
 import { getPassword } from '@/accounts/secrets';
 import { getAccounts, restoreAccount, subscribeAccounts, syncedAccount } from '@/accounts/store';
 import { t } from '@/i18n';
+import { getSyncedKeys, restoreKeys, subscribeKeys } from '@/encryption/keys';
 import { closeSession } from '@/mail/session';
 import { getSyncedPrefs, restorePrefs, subscribePrefs } from '@/prefs/store';
 import { getSyncedThemes, restoreThemes, themeStore } from '@/theme/store';
@@ -62,7 +63,7 @@ async function localDocument(): Promise<VaultDocument> {
     if ((await getPassword(account.id)) === null) continue;
     accounts[account.email.toLowerCase()] = { updatedAt: account.updatedAt ?? 0, account: await syncedAccount(account) };
   }
-  return { accounts, prefs: getSyncedPrefs(), themes: getSyncedThemes() };
+  return { accounts, prefs: getSyncedPrefs(), themes: getSyncedThemes(), keys: await getSyncedKeys() };
 }
 
 async function applyDocument(document: VaultDocument) {
@@ -84,6 +85,7 @@ async function applyDocument(document: VaultDocument) {
   if (document.themes && document.themes.updatedAt > getSyncedThemes().updatedAt) {
     restoreThemes(document.themes.value, document.themes.updatedAt);
   }
+  if (document.keys) await restoreKeys(document.keys);
 }
 
 function unseal(key: Uint8Array, data: Uint8Array) {
@@ -164,10 +166,12 @@ export function watchVault() {
   const unsubscribeAccounts = subscribeAccounts(syncInBackground);
   const unsubscribePrefs = subscribePrefs(syncInBackground);
   const unsubscribeThemes = themeStore.subscribe(syncInBackground);
+  const unsubscribeKeys = subscribeKeys(syncInBackground);
   return () => {
     unsubscribeAccounts();
     unsubscribePrefs();
     unsubscribeThemes();
+    unsubscribeKeys();
   };
 }
 

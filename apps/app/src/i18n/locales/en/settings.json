@@ -4,7 +4,8 @@
     "title": "Accounts",
     "add": "Add account",
     "remove": "Remove account",
-    "removeConfirm": "Remove {{email}}? Its mail stays on the server; only this device forgets it."
+    "removeConfirm": "Remove {{email}}? Its mail stays on the server; only this device forgets it.",
+    "removeKeys": "Its OpenPGP keys go with it: export them first to keep them."
   },
   "account": {
     "name": "Name",
@@ -362,5 +363,32 @@
     "own": "Its own",
     "hint": "Give this account its own colours, used while one of its mailboxes is open.",
     "note": "{{label}} has its own theme. Changes below show on your other accounts."
+  },
+  "encryption": {
+    "title": "End-to-end encryption",
+    "own": "Your OpenPGP keys",
+    "ownHint": "Mail encrypted to these keys opens here. With sync on, they go to your other devices with your accounts.",
+    "create": "Create a key",
+    "import": "Import a key",
+    "others": "Correspondents' keys",
+    "othersHint": "The public keys of the people who write to you. They tell whether a signed message really comes from its sender.",
+    "importOther": "Import a key file",
+    "added_one": "Key added",
+    "added_other": "{{count}} keys added",
+    "share": "Share key",
+    "sharePublic": "Share public key",
+    "exportSecret": "Export secret key",
+    "exportWarning": "Whoever holds this file can read all mail encrypted to you and sign as you. It isn't protected by a passphrase: keep it somewhere safe.",
+    "remove": "Remove key",
+    "removeWarning": "Mail encrypted to this key won't open on any of your devices anymore. Export it first to keep it.",
+    "removeOther": "Remove the key of {{name}}? Their signatures can no longer be checked.",
+    "importHeadline": "Import your key",
+    "importIntro": "Choose the secret key file of {{email}}, as exported by GnuPG, Thunderbird or another OpenPGP program.",
+    "choose": "Choose a file",
+    "passphraseIntro": "This key is protected by a passphrase. mailbowox keeps it without one, in this device's secure storage.",
+    "passphrase": "Passphrase",
+    "wrongPassphrase": "This passphrase doesn't open the key.",
+    "importAction": "Import",
+    "notAKey": "This file holds no OpenPGP key this app can use."
   }
 }

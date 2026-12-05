@@ -1,4 +1,5 @@
 import type { AttachmentInfo } from '@/core';
+import { secretKeysOf } from '@/encryption/keys';
 
 import type { MessageRef } from './refs';
 import { withSession } from './session';
@@ -11,9 +12,15 @@ export async function fetchForwarded(
   loaded: (info: AttachmentInfo, data: ArrayBuffer) => void,
   failed: (info: AttachmentInfo, error: unknown) => void,
 ) {
+  const secretKeys = await secretKeysOf(original.account);
   for (const info of attachments) {
     try {
-      loaded(info, await withSession(original.account, (s) => s.fetchAttachment(original.mailbox, original.uidValidity, original.uid, info)));
+      loaded(
+        info,
+        await withSession(original.account, (s) =>
+          s.fetchAttachment(original.mailbox, original.uidValidity, original.uid, info, secretKeys),
+        ),
+      );
     } catch (error) {
       failed(info, error);
     }

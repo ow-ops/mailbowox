@@ -113,7 +113,19 @@
     "unreadIn_other": "non lus dans {{mailbox}}",
     "openFailed": "Impossible d'ouvrir la pièce jointe",
     "share": "Partager",
-    "close": "Fermer"
+    "close": "Fermer",
+    "security": {
+      "decrypted": "Chiffré pour vous.",
+      "undecryptable": "Chiffré pour une clé absente de cet appareil.",
+      "valid": "Signé par {{name}}.",
+      "invalid": "La signature ne tient pas : le message a changé après avoir été signé.",
+      "otherSigner": "Signé avec une clé qui n'est pas celle de {{name}}.",
+      "unknownKey": "Signé, mais aucune clé de {{name}} n'est là pour le vérifier.",
+      "setUp": "Clés"
+    },
+    "keyOffer": "Garder cette clé pour vérifier ce que signe son propriétaire ?\n\n{{keys}}",
+    "keyOfferOther": "Une autre clé est déjà gardée pour cette adresse. Garder aussi celle-ci ? N'importe qui peut envoyer une clé au nom d'un autre : gardez-la seulement si elle vient de son propriétaire.\n\n{{keys}}",
+    "keyKeep": "Garder la clé"
   },
   "select": {
     "start": "Sélectionner",

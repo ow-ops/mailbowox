@@ -8,15 +8,15 @@ use crate::{
         attachment, autoconfig, contact, message_body, mx, sanitize_html, srv, summary,
         update_contact,
     },
-    types::{Address, ContactDraft, ContactValue, Draft, OutgoingAttachment},
+    types::{Address, ContactDraft, ContactValue, Draft, Keyring, OutgoingAttachment},
 };
 
 proptest! {
     #[test]
     fn any_bytes_are_a_message_or_an_error(raw in prop::collection::vec(any::<u8>(), 0..2048)) {
-        if let Ok(body) = message_body(1, &raw, false) {
+        if let Ok(body) = message_body(1, &raw, false, &Keyring::default()) {
             for info in &body.attachments {
-                prop_assert!(attachment(&raw, info.index).is_ok());
+                prop_assert!(attachment(&raw, info.index, &Keyring::default()).is_ok());
             }
         }
         let (header, text) = raw.split_at(raw.len() / 2);
@@ -46,11 +46,11 @@ proptest! {
             }],
         }).unwrap();
 
-        let body = message_body(1, &raw, false).unwrap();
+        let body = message_body(1, &raw, false, &Keyring::default()).unwrap();
         prop_assert_eq!(body.text.as_deref().map(str::trim_end), Some(text.as_str()));
         prop_assert_eq!(body.attachments.len(), 1);
         prop_assert_eq!(body.attachments[0].filename.as_deref(), Some(name.as_str()));
-        prop_assert_eq!(attachment(&raw, body.attachments[0].index).unwrap(), data);
+        prop_assert_eq!(attachment(&raw, body.attachments[0].index, &Keyring::default()).unwrap(), data);
     }
 
     #[test]

@@ -10,8 +10,9 @@ use crate::{
     category::Category,
     error::CoreError,
     types::{
-        Address, Flags, ListFilter, MailItem, MailboxRef, MessageBody, MessageRef, MessageSummary,
-        PageCursor, SearchQuery, StoredMessage, SyncResult, SyncState,
+        Address, Encryption, Flags, ListFilter, MailItem, MailboxRef, MessageBody, MessageRef,
+        MessageSummary, PageCursor, SearchQuery, SignatureCheck, SignatureStatus, StoredMessage,
+        SyncResult, SyncState,
     },
 };
 
@@ -134,6 +135,8 @@ fn body(text: &str) -> MessageBody {
         has_remote_content: false,
         blocked_remote: 0,
         trackers: Vec::new(),
+        encryption: Encryption::None,
+        signature: None,
         attachments: Vec::new(),
         list_unsubscribe: Vec::new(),
         list_unsubscribe_one_click: false,
@@ -1281,6 +1284,73 @@ async fn search_finds_words_of_opened_bodies_until_the_message_goes() {
 
     store.remove_messages(vec![opened]).await.unwrap();
     assert_eq!(found(&store, &inbox, search_query(&["ramen"])).await, []);
+}
+
+#[tokio::test]
+async fn a_saved_key_is_found_for_its_address_however_it_is_written() {
+    let store = store().await;
+    let keys = crate::pgp::read_public(include_bytes!("../../testdata/pgp/alice.pub.asc")).unwrap();
+    store.save_public_keys(keys.clone()).await.unwrap();
+    assert_eq!(
+        store
+            .public_keys_of("Alice@Example.ORG")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    store
+        .delete_public_key(keys[0].fingerprint.clone())
+        .await
+        .unwrap();
+    assert_eq!(store.public_keys().await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn a_change_of_keys_forgets_what_they_opened_and_checked() {
+    let store = store().await;
+    let summaries = (1..=3).map(|uid| summary(uid, 100)).collect();
+    store
+        .apply_sync(
+            "k",
+            "INBOX",
+            &sync(state(1, 10), true, summaries, vec![], false),
+        )
+        .await
+        .unwrap();
+    let decrypted = MessageBody {
+        encryption: Encryption::Decrypted,
+        ..body("wombat secret")
+    };
+    let signed = MessageBody {
+        signature: Some(SignatureCheck {
+            status: SignatureStatus::UnknownKey,
+            fingerprint: None,
+        }),
+        ..body("wombat signed")
+    };
+    let bodies = [decrypted, signed, body("wombat plain")];
+    for (uid, body) in (1..).zip(&bodies) {
+        store
+            .save_body(&message("k", "INBOX", 1, uid), body, false)
+            .await
+            .unwrap();
+    }
+
+    store.forget_secured_bodies().await.unwrap();
+    for (uid, kept) in [(1, false), (2, false), (3, true)] {
+        let cached = store
+            .cached_body(message("k", "INBOX", 1, uid), false)
+            .await
+            .unwrap();
+        assert_eq!(cached.is_some(), kept, "message {uid}");
+    }
+    // Signed text was readable by anyone; decrypted text goes with the key that opened it.
+    let inbox = [boxed("k", "INBOX")];
+    assert_eq!(
+        found(&store, &inbox, search_query(&["wombat"])).await,
+        [("INBOX".to_owned(), 3), ("INBOX".to_owned(), 2)]
+    );
 }
 
 #[tokio::test]

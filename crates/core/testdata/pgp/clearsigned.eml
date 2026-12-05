@@ -1,0 +1,17 @@
+From: Alice <alice@example.org>
+To: Bob <bob@example.org>
+Subject: Clearsigned
+Content-Type: text/plain; charset=us-ascii
+
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+See you there.
+-----BEGIN PGP SIGNATURE-----
+
+iKQEARYKAEwWIQSjKFW1C0H7fOUBnx/1a9yS/cDapwUCaxND2xsUgAAAAAAEAA5t
+YW51MiwyLjUrMS4xMiwwLDMSHGFsaWNlQGV4YW1wbGUub3JnAAoJEPVr3JL9wNqn
+qrUA/izLHZ3b7inOyLtfkkOWjjCNR17/wjdfXdQNKJ2vZkKfAP9joAUQejteVVlw
+Pxu0PA+ot5ebuEjRhYQ87ftURV4jDw==
+=KbUL
+-----END PGP SIGNATURE-----

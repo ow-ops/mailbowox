@@ -1,3 +1,4 @@
+import { removeKeysOf } from '@/encryption/keys';
 import { removeAccountDrafts } from '@/mail/local-drafts';
 import { setNotifyNewMail } from '@/mail/new-mail';
 import { invalidateContacts, invalidateMail } from '@/utils/query-client';
@@ -18,6 +19,7 @@ export async function forgetAccount(account: Account) {
   await (await mailStore()).deleteAccount(account.id);
   await removeAccountDrafts(account.id);
   clearAccountTheme(account.email.toLowerCase());
+  await removeKeysOf(account.email);
   invalidateMail();
   invalidateContacts();
 }

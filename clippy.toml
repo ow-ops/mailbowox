@@ -3,3 +3,5 @@ allow-indexing-slicing-in-tests = true
 allow-panic-in-tests = true
 allow-expect-in-tests = true
 allow-dbg-in-tests = true
+# The defaults, plus protocol names written as their RFCs write them.
+doc-valid-idents = ["OpenPGP", "GnuPG", ".."]

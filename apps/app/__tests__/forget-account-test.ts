@@ -39,6 +39,7 @@ jest.mock('@/utils/query-client', () => ({
 jest.mock('@/mail/session', () => ({ closeSession: async () => undefined }));
 jest.mock('@/push/register', () => ({ dropPush: async () => undefined }));
 jest.mock('@/theme/store', () => ({ clearAccountTheme: jest.fn() }));
+jest.mock('@/encryption/keys', () => ({ removeKeysOf: async () => undefined }));
 
 beforeEach(() => {
   mockAccounts.splice(0, mockAccounts.length, { id: 'kept' }, { id: 'gone' });
