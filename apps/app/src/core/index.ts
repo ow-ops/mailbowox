@@ -19,6 +19,7 @@ import type {
   MessageSummary,
   OAuthProvider,
   Key,
+  PreferEncrypt,
   QueuedMessage,
   Security,
   ServerConfig,
@@ -167,6 +168,7 @@ function wrap(session: native.MailSessionLike): MailSession {
     fetchSummaries: async (mailbox, uidValidity, uids) => (await session.fetchSummaries(mailbox, uidValidity, uids)).map(fromSummary),
     append: (mailbox, raw, flags) => session.append(mailbox, raw, { ...noFlags, ...flags }),
     waitForChanges: (mailbox, timeoutSecs) => session.waitForChanges(mailbox, timeoutSecs),
+    findSetupMessage: (address) => session.findSetupMessage(address),
     logout: () => session.logout(),
   });
   natives.set(wrapped, session);
@@ -293,6 +295,12 @@ export const core = explainErrors<Core>({
   unsubscribeOneClick: (url) => native.unsubscribeOneClick(url),
   pgpGenerateKey: (name, email) => fromKey(native.pgpGenerateKey(name, email)),
   importSecretKeys: (data, passphrase) => native.importSecretKeys(data, passphrase).map(fromKey),
+  sendSetupMessage: (config, keyring, prefer) =>
+    native.sendSetupMessage(toConfig(config), keyring, native.PreferEncrypt[capitalize(prefer)]),
+  importSetupMessage: (raw, address, code) => {
+    const { keys, prefer } = native.importSetupMessage(raw, address, code);
+    return { keys: keys.map(fromKey), prefer: uncapitalize(native.PreferEncrypt[prefer]) as PreferEncrypt };
+  },
   readPublicKeys: (data) => native.readPublicKeys(data).map(fromKey),
   openStore: async (path) => wrapStore(await native.MailStore.open(path)),
   openStoreWith: async (run, database) => wrapStore(await native.MailStore.openWith({ run: (request) => run(request) }, database)),

@@ -149,6 +149,24 @@ pub enum PreferEncrypt {
     Mutual,
 }
 
+/// An Autocrypt Setup Message the account sent itself.
+#[derive(uniffi::Record)]
+pub struct SetupMessage {
+    pub raw: Vec<u8>,
+    /// The Setup Code is 36 digits in nine blocks, the ones this app makes;
+    /// else it is any text.
+    pub numeric: bool,
+    /// The first digits of the Setup Code, as the message gives them.
+    pub begin: Option<String>,
+}
+
+/// What an Autocrypt Setup Message carried.
+#[derive(uniffi::Record)]
+pub struct SetupImport {
+    pub keys: Vec<Key>,
+    pub prefer: PreferEncrypt,
+}
+
 /// A recipient's key, armored, as another recipient's mail gave it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Gossip {

@@ -1,8 +1,8 @@
 mod common;
 
 use mailbowox_core::{
-    Address, AutocryptSeen, Keyring, PreferEncrypt, pgp_generate_key, read_public_keys,
-    send_message,
+    Address, AutocryptSeen, Keyring, PreferEncrypt, import_setup_message, pgp_generate_key,
+    read_public_keys, send_message, send_setup_message,
 };
 
 #[tokio::test]
@@ -115,4 +115,39 @@ async fn encrypted_mail_to_two_gives_alice_the_key_bob_was_encrypted_to() {
             ("bob@mailbowox.test".to_owned(), bob_key.fingerprint),
         ]
     );
+}
+
+#[tokio::test]
+async fn bobs_setup_message_reaches_his_inbox_and_opens_with_the_code_shown() {
+    let Some(()) = common::local_server() else {
+        return;
+    };
+    let key = pgp_generate_key("bob".to_owned(), "bob@mailbowox.test".to_owned()).expect("a key");
+    let keyring = Keyring {
+        secret: vec![key.armored.clone()],
+        public: Vec::new(),
+    };
+    let code = send_setup_message(common::account("bob"), keyring, PreferEncrypt::Mutual)
+        .await
+        .expect("sent");
+
+    let bob = common::connect("bob").await;
+    // Earlier runs left theirs: the newest is this one once it arrived.
+    let mut imported = None;
+    for _ in 0..50 {
+        if let Some(setup) = bob
+            .find_setup_message("bob@mailbowox.test".to_owned())
+            .await
+            .expect("searched")
+            && let Ok(found) =
+                import_setup_message(setup.raw, "bob@mailbowox.test".to_owned(), code.clone())
+        {
+            imported = Some(found);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let imported = imported.expect("the code opens bob's setup message");
+    assert_eq!(imported.keys[0].fingerprint, key.fingerprint);
+    assert_eq!(imported.prefer, PreferEncrypt::Mutual);
 }

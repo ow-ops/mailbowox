@@ -13,6 +13,7 @@ import type {
   OutgoingAttachment,
   MailboxUids,
   MessageRef,
+  SetupMessage,
   SearchQuery,
   AccountConfig as NativeAccountConfig,
   AuthMethod as NativeAuthMethod,
@@ -55,6 +56,7 @@ export type {
   Keyring,
   OutgoingAttachment,
   SearchQuery,
+  SetupMessage,
   StoredContact,
 } from '@mailbowox/core-native';
 
@@ -68,7 +70,7 @@ export type AuthMethod = EnumName<typeof NativeAuthMethod>;
 type Encryption = EnumName<typeof NativeEncryption>;
 type SignatureStatus = EnumName<typeof NativeSignatureStatus>;
 export type OAuthProvider = EnumName<typeof NativeOAuthProvider>;
-type PreferEncrypt = EnumName<typeof NativePreferEncrypt>;
+export type PreferEncrypt = EnumName<typeof NativePreferEncrypt>;
 type Recommendation = EnumName<typeof NativeRecommendation>;
 export type DiscoverySource = 'autoconfig' | 'ispdb' | 'provider' | 'srv' | 'mx' | 'probe';
 
@@ -129,6 +131,7 @@ export interface MailSession {
   fetchSummaries(mailbox: string, uidValidity: number, uids: number[]): Promise<MessageSummary[]>;
   append(mailbox: string, raw: ArrayBuffer, flags: Partial<Flags>): Promise<number | undefined>;
   waitForChanges(mailbox: string, timeoutSecs: number): Promise<boolean>;
+  findSetupMessage(address: string): Promise<SetupMessage | undefined>;
   logout(): Promise<void>;
 }
 
@@ -198,6 +201,9 @@ export interface Core {
   // `autocrypt` announces the sender's OpenPGP key with this preference.
   sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring, autocrypt?: PreferEncrypt): Promise<ArrayBuffer>;
   buildMessage(draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
+  // Returns the Setup Code, which is shown once and never kept.
+  sendSetupMessage(config: AccountConfig, keyring: Keyring, prefer: PreferEncrypt): Promise<string>;
+  importSetupMessage(raw: ArrayBuffer, address: string, code: string): { keys: Key[]; prefer: PreferEncrypt };
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
   mailboxDisplayName(name: string): string;

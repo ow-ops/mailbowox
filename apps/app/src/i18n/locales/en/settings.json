@@ -405,6 +405,20 @@
     "kind": {
       "openpgp": "OpenPGP key",
       "smime": "S/MIME certificate"
+    },
+    "setup": {
+      "send": "Send Autocrypt Setup Message",
+      "sendWarning": "Your secret key goes to your own inbox, encrypted with a code shown here once. Your other device opens it with that code.",
+      "sendAction": "Send",
+      "codeTitle": "Setup Code",
+      "codeHint": "Enter this code on your other device when it imports the Autocrypt Setup Message. It isn't shown again: write it down if you keep the message as a backup.",
+      "done": "Done",
+      "find": "Use an Autocrypt Setup Message",
+      "findIntro": "Another app sends one to your inbox and shows a Setup Code of 36 digits.",
+      "notFound": "No Autocrypt Setup Message from {{email}} in the inbox yet.",
+      "code": "Setup Code",
+      "wrongCode": "This code doesn't open the message.",
+      "unreadable": "This message can't be imported."
     }
   }
 }

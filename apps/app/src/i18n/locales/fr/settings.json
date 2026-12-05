@@ -405,6 +405,20 @@
     "kind": {
       "openpgp": "Clé OpenPGP",
       "smime": "Certificat S/MIME"
+    },
+    "setup": {
+      "send": "Envoyer un message de configuration Autocrypt",
+      "sendWarning": "Votre clé secrète part dans votre propre boîte de réception, chiffrée avec un code affiché ici une seule fois. Votre autre appareil l’ouvre avec ce code.",
+      "sendAction": "Envoyer",
+      "codeTitle": "Code de configuration",
+      "codeHint": "Saisissez ce code sur votre autre appareil quand il importe le message de configuration Autocrypt. Il ne sera plus affiché : notez-le si vous gardez le message comme sauvegarde.",
+      "done": "Terminé",
+      "find": "Utiliser un message de configuration Autocrypt",
+      "findIntro": "Une autre application en envoie un dans votre boîte de réception et affiche un code de configuration de 36 chiffres.",
+      "notFound": "Aucun message de configuration Autocrypt de {{email}} dans la boîte de réception pour l’instant.",
+      "code": "Code de configuration",
+      "wrongCode": "Ce code n’ouvre pas le message.",
+      "unreadable": "Ce message ne peut pas être importé."
     }
   }
 }

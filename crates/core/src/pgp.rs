@@ -4,6 +4,7 @@
 use std::io::Cursor;
 
 use pgp::{
+    armor::Headers,
     composed::{
         ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, DetachedSignature,
         EncryptionCaps, KeyType, Message, MessageBuilder, PublicOrSecret, SecretKeyParamsBuilder,
@@ -13,7 +14,7 @@ use pgp::{
     crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
     packet::{KeyFlags, Signature},
     ser::Serialize,
-    types::{KeyDetails, Password, SignedUser, SigningKey, VerifyingKey},
+    types::{KeyDetails, Password, SignedUser, SigningKey, StringToKey, VerifyingKey},
 };
 use rand::rngs::OsRng;
 
@@ -68,6 +69,19 @@ impl Keys {
             .known()
             .find(|key| emails(key).any(|named| named == address))?;
         minimal(key, &address)
+    }
+
+    /// The secret key `autocrypt_key` announces, whole, armored with
+    /// `headers`.
+    pub(crate) fn armored_secret(&self, headers: &Headers) -> Result<String, CoreError> {
+        self.secret
+            .first()
+            .ok_or_else(|| CoreError::invalid("the account has no OpenPGP key"))?
+            .to_armored_string(ArmorOptions {
+                headers: Some(headers),
+                include_checksum: true,
+            })
+            .map_err(CoreError::protocol)
     }
 
     /// Others' keys, then the account's own, which sign what it sent and
@@ -333,6 +347,45 @@ pub(crate) fn encrypt(
         .to_armored_string(OsRng, ArmorOptions::default())
         .map_err(CoreError::protocol)?;
     Ok(armored.replace('\n', "\r\n"))
+}
+
+/// `content` encrypted to `code` alone, armored with `headers`: AES-256,
+/// its key derived from the code by iterated and salted SHA-256.
+pub(crate) fn encrypt_to_code(
+    content: Vec<u8>,
+    code: &str,
+    headers: &Headers,
+) -> Result<String, CoreError> {
+    let mut builder =
+        MessageBuilder::from_bytes("", content).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
+    builder
+        .encrypt_with_password(StringToKey::new_default(OsRng), &Password::from(code))
+        .map_err(CoreError::protocol)?;
+    builder
+        .to_armored_string(
+            OsRng,
+            ArmorOptions {
+                headers: Some(headers),
+                include_checksum: true,
+            },
+        )
+        .map_err(CoreError::protocol)
+}
+
+/// What `armored`, encrypted to `code`, holds. `Auth` when the code doesn't
+/// open it: a wrong code only shows when the integrity check fails.
+pub(crate) fn decrypt_with_code(armored: &str, code: &str) -> Result<Vec<u8>, CoreError> {
+    let wrong = || CoreError::Auth {
+        message: "the code does not open it".to_owned(),
+    };
+    let (message, _) = Message::from_string(armored).map_err(CoreError::invalid)?;
+    let mut message = message
+        .decrypt_with_password(&Password::from(code))
+        .map_err(|_| wrong())?;
+    if message.is_compressed() {
+        message = message.decompress().map_err(|_| wrong())?;
+    }
+    message.as_data_vec().map_err(|_| wrong())
 }
 
 /// A key from an `Autocrypt` header, armored: one whose bindings hold and

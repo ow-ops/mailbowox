@@ -65,6 +65,24 @@ pub(crate) fn summary_items() -> MacroOrMessageDataItemNames<'static> {
     ])
 }
 
+/// The UID and the `Autocrypt-Setup-Message` header alone.
+#[expect(clippy::expect_used, reason = "the header name is an atom")]
+pub(crate) fn setup_header_items() -> MacroOrMessageDataItemNames<'static> {
+    MacroOrMessageDataItemNames::MessageDataItemNames(vec![
+        MessageDataItemName::Uid,
+        MessageDataItemName::BodyExt {
+            section: Some(Section::HeaderFields(
+                None,
+                Vec1::from(
+                    AString::try_from("AUTOCRYPT-SETUP-MESSAGE").expect("a header name is an atom"),
+                ),
+            )),
+            partial: None,
+            peek: true,
+        },
+    ])
+}
+
 pub(crate) fn uid_flags_items() -> MacroOrMessageDataItemNames<'static> {
     MacroOrMessageDataItemNames::MessageDataItemNames(vec![
         MessageDataItemName::Uid,

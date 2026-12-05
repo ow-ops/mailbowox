@@ -1,11 +1,24 @@
 import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StyleSheet } from 'react-native';
 
-import { setAutocrypt, useAccounts, type Account } from '@/accounts/store';
+import { accountConfig, setAutocrypt, useAccounts, type Account } from '@/accounts/store';
 import { Row, Section, SettingsScreen, ToggleRow } from '@/components/settings';
+import { ThemedText } from '@/components/themed-text';
+import { Fonts, Spacing } from '@/constants/theme';
 import { core, type Key } from '@/core';
-import { addOwnKeys, formatFingerprint, isOpenPgp, keyKind, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
+import {
+  addOwnKeys,
+  formatFingerprint,
+  isOpenPgp,
+  keyKind,
+  removeOwnKey,
+  secretKeysOf,
+  shareKey,
+  useOwnKeys,
+} from '@/encryption/keys';
 import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { confirmAction } from '@/utils/dialog';
 
@@ -21,6 +34,18 @@ function Encryption({ account }: { account: Account }) {
   const others = usePublicKeys().data ?? [];
   const create = useMutation({
     mutationFn: () => addOwnKeys(account.email, [core.pgpGenerateKey(account.displayName, account.email)]),
+  });
+  // The Setup Code lives on this screen only: never stored, and gone once dismissed.
+  const [setupCode, setSetupCode] = useState<string>();
+  const sendSetup = useMutation({
+    gcTime: 0,
+    mutationFn: async () =>
+      core.sendSetupMessage(
+        await accountConfig(account),
+        { secret: await secretKeysOf(account.id), public: [] },
+        account.autocrypt === 'mutual' ? 'mutual' : 'noPreference',
+      ),
+    onSuccess: setSetupCode,
   });
 
   const sharePublic = (key: Key) => {
@@ -67,6 +92,23 @@ function Encryption({ account }: { account: Account }) {
             disabled={account.autocrypt === 'off'}
             onValueChange={(on) => setAutocrypt(account.id, on ? 'mutual' : undefined)}
           />
+          <Row
+            title={t('settings.encryption.setup.send')}
+            loading={sendSetup.isPending}
+            onPress={() =>
+              confirmAction(t('settings.encryption.setup.sendWarning'), t('settings.encryption.setup.sendAction'), () =>
+                sendSetup.mutate(),
+              )
+            }
+          />
+        </Section>
+      )}
+      {setupCode && (
+        <Section title={t('settings.encryption.setup.codeTitle')} footer={t('settings.encryption.setup.codeHint')}>
+          <ThemedText selectable accessibilityLiveRegion="polite" style={styles.code}>
+            {[0, 3, 6].map((at) => setupCode.split('-').slice(at, at + 3).join('-')).join('-\n')}
+          </ThemedText>
+          <Row title={t('settings.encryption.setup.done')} onPress={() => setSetupCode(undefined)} />
         </Section>
       )}
       <Section footer={t('settings.encryption.othersHint')}>
@@ -80,3 +122,13 @@ function Encryption({ account }: { account: Account }) {
     </SettingsScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  code: {
+    fontFamily: Fonts.mono,
+    fontSize: 22,
+    lineHeight: 32,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
+  },
+});

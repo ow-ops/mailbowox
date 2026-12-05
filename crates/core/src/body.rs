@@ -118,7 +118,7 @@ pub(crate) fn attachment(raw: &[u8], index: u32, keyring: &Keyring) -> Result<Ve
     Ok(part.decoded().into_owned())
 }
 
-fn parse(raw: &[u8]) -> Result<Message<'_>, CoreError> {
+pub(crate) fn parse(raw: &[u8]) -> Result<Message<'_>, CoreError> {
     MessageParser::new()
         .parse(raw)
         .ok_or_else(|| CoreError::protocol("the message could not be parsed"))
@@ -353,7 +353,7 @@ fn signed(part: MessagePart<'_>, keys: &Keys, sender: &str) -> Option<(Vec<u8>, 
 }
 
 /// The part's type and subtype, lower-cased.
-fn media_type(part: &MessagePart<'_>) -> Option<(String, String)> {
+pub(crate) fn media_type(part: &MessagePart<'_>) -> Option<(String, String)> {
     let content_type = part.content_type()?;
     Some((
         content_type.ctype().to_ascii_lowercase(),

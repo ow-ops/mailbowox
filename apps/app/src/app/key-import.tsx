@@ -4,19 +4,21 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
-import { getAccount } from '@/accounts/store';
+import { getAccount, setAutocrypt } from '@/accounts/store';
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { core } from '@/core';
+import { core, type SetupMessage } from '@/core';
 import { coreErrorKind } from '@/core/errors';
-import { addOwnKeys } from '@/encryption/keys';
+import { addOwnKeys, isOpenPgp, useOwnKeys } from '@/encryption/keys';
+import { withSession } from '@/mail/session';
 import { handlesError } from '@/utils/query-client';
 import { pickFile } from '@/utils/pick-file';
 
-// A key protected by a passphrase asks for it once; the key is kept without it.
+// A key protected by a passphrase asks for it once; the key is kept without it. An account without an OpenPGP key can
+// also take the one an Autocrypt Setup Message in its inbox carries.
 export default function KeyImportScreen() {
   const { t } = useTranslation();
   const { account: id } = useLocalSearchParams<{ account: string }>();
@@ -24,6 +26,10 @@ export default function KeyImportScreen() {
   const [file, setFile] = useState<ArrayBuffer | null>(null);
   const [passphrase, setPassphrase] = useState('');
   const [locked, setLocked] = useState(false);
+  const hasOpenPgp = useOwnKeys(email).some(isOpenPgp);
+  // Undefined until looked for, null when the inbox has none.
+  const [setup, setSetup] = useState<SetupMessage | null>();
+  const [code, setCode] = useState('');
 
   const add = useMutation({
     meta: handlesError,
@@ -31,6 +37,23 @@ export default function KeyImportScreen() {
       addOwnKeys(email, core.importSecretKeys(data, passphrase)),
     onSuccess: () => router.back(),
     onError: (error) => setLocked((was) => was || coreErrorKind(error) === 'auth'),
+  });
+  const find = useMutation({
+    mutationFn: () => withSession(id, (session) => session.findSetupMessage(email)),
+    onSuccess: (found) => {
+      setSetup(found ?? null);
+      setCode(found?.begin ?? '');
+    },
+  });
+  const openSetup = useMutation({
+    meta: handlesError,
+    gcTime: 0,
+    mutationFn: async ({ raw, code }: { raw: ArrayBuffer; code: string }) => {
+      const { keys, prefer } = core.importSetupMessage(raw, email, code);
+      await addOwnKeys(email, keys);
+      setAutocrypt(id, prefer === 'mutual' ? 'mutual' : undefined);
+    },
+    onSuccess: () => router.back(),
   });
   const pick = useMutation({
     meta: handlesError,
@@ -89,6 +112,44 @@ export default function KeyImportScreen() {
             onPress={() => pick.mutate()}
             loading={pick.isPending || add.isPending}
           />
+        </View>
+      )}
+      {!locked && !hasOpenPgp && (
+        <View style={styles.group}>
+          <ThemedText>{t('settings.encryption.setup.findIntro')}</ThemedText>
+          {setup ? (
+            <>
+              <TextField
+                value={code}
+                onChangeText={setCode}
+                onSubmitEditing={() => code && openSetup.mutate({ raw: setup.raw, code })}
+                placeholder={t('settings.encryption.setup.code')}
+                accessibilityLabel={t('settings.encryption.setup.code')}
+                keyboardType={setup.numeric ? 'number-pad' : 'default'}
+                autoCorrect={false}
+                autoComplete="off"
+                returnKeyType="go"
+              />
+              {openSetup.isError && (
+                <ThemedText themeColor="danger" accessibilityLiveRegion="assertive">
+                  {coreErrorKind(openSetup.error) === 'auth'
+                    ? t('settings.encryption.setup.wrongCode')
+                    : t('settings.encryption.setup.unreadable')}
+                </ThemedText>
+              )}
+              <Button
+                label={t('settings.encryption.importAction')}
+                onPress={() => openSetup.mutate({ raw: setup.raw, code })}
+                disabled={!code}
+                loading={openSetup.isPending}
+              />
+            </>
+          ) : (
+            <>
+              {setup === null && <ThemedText themeColor="muted">{t('settings.encryption.setup.notFound', { email })}</ThemedText>}
+              <Button label={t('settings.encryption.setup.find')} variant="outline" onPress={() => find.mutate()} loading={find.isPending} />
+            </>
+          )}
         </View>
       )}
     </FormScreen>

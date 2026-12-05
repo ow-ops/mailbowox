@@ -31,7 +31,7 @@ use io_imap::{
     rfc6851::r#move::{ImapMessageMove, ImapMessageMoveOptions},
     types::{
         command::SelectParameter,
-        core::{Literal, Vec1},
+        core::{AString, Literal, Vec1},
         extensions::binary::LiteralOrLiteral8,
         fetch::{MacroOrMessageDataItemNames, MessageDataItem, MessageDataItemName, Part, Section},
         flag::{Flag, StoreType},
@@ -43,14 +43,15 @@ use io_imap::{
 };
 
 use crate::{
-    body,
+    autocrypt, body,
     error::CoreError,
     imap::{ImapConn, mailbox_name, range_set, uid_set},
-    summary::{flags_of, summary, summary_items, uid_flags_items, uid_of},
+    summary::{flags_of, setup_header_items, summary, summary_items, uid_flags_items, uid_of},
     transport::{self, AddrFilter},
     types::{
         AccountConfig, AttachmentInfo, Credentials, Flags, Keyring, KnownMessage, Mailbox,
-        MailboxRole, MailboxUids, MessageBody, MessageSummary, ServerConfig, SyncResult, SyncState,
+        MailboxRole, MailboxUids, MessageBody, MessageSummary, ServerConfig, SetupMessage,
+        SyncResult, SyncState,
     },
 };
 
@@ -335,6 +336,74 @@ impl MailSession {
         let mut uids: Vec<u32> = found.data.into_iter().map(NonZeroU32::get).collect();
         uids.sort_unstable_by_key(|&uid| Reverse(uid));
         Ok(MailboxUids { uid_validity, uids })
+    }
+
+    /// The newest Autocrypt Setup Message in the Inbox that `address` sent
+    /// itself, left unread, for `import_setup_message`. Servers needn't
+    /// search a header of their own, so mail from the address is checked
+    /// for it.
+    pub async fn find_setup_message(
+        &self,
+        address: String,
+    ) -> Result<Option<SetupMessage>, CoreError> {
+        let (uid_validity, mut uids) = {
+            let mut guard = self.inner.lock().await;
+            let conn = &mut open(&mut guard)?.conn;
+            let uid_validity = conn.selected_uid_validity("INBOX").await?;
+            let from =
+                SearchKey::From(AString::try_from(address.clone()).map_err(CoreError::invalid)?);
+            let found = conn
+                .exec(ImapMessageSearch::new(
+                    Vec1::from(from),
+                    ImapMessageSearchOptions { uid: true },
+                ))
+                .await?;
+            let uids: Vec<u32> = found.data.into_iter().map(NonZeroU32::get).collect();
+            let Some(set) = uid_set(&uids) else {
+                return Ok(None);
+            };
+            let fetched = conn
+                .exec(ImapMessageFetch::new(
+                    set,
+                    setup_header_items(),
+                    ImapMessageFetchOptions {
+                        uid: true,
+                        ..Default::default()
+                    },
+                ))
+                .await?;
+            let marked: Vec<u32> = fetched
+                .data
+                .values()
+                .filter(|items| {
+                    items.as_ref().iter().any(|item| match item {
+                        MessageDataItem::BodyExt { data, .. } => {
+                            data.0.as_ref().is_some_and(|header| {
+                                String::from_utf8_lossy(header.as_ref())
+                                    .split_once(':')
+                                    .is_some_and(|(_, value)| value.trim() == "v1")
+                            })
+                        }
+                        _ => false,
+                    })
+                })
+                .filter_map(|items| uid_of(items.as_ref()))
+                .collect();
+            (uid_validity, marked)
+        };
+        uids.sort_unstable_by_key(|&uid| Reverse(uid));
+        for uid in uids {
+            let raw = self.fetch_raw("INBOX", uid_validity, uid, true).await?;
+            if let Some(armored) = autocrypt::setup_payload(&raw, &address) {
+                let header = |name| autocrypt::armor_header(&armored, name);
+                return Ok(Some(SetupMessage {
+                    numeric: header("Passphrase-Format") == Some("numeric9x4"),
+                    begin: header("Passphrase-Begin").map(str::to_owned),
+                    raw,
+                }));
+            }
+        }
+        Ok(None)
     }
 
     /// Newest first.

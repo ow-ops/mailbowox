@@ -241,6 +241,40 @@ pub async fn send_message(
     Ok(outgoing.sent)
 }
 
+/// Sends the account an Autocrypt Setup Message carrying the OpenPGP key it
+/// announces, for another device to import, and returns the Setup Code
+/// that opens it: shown once, never kept.
+#[cfg_attr(not(target_arch = "wasm32"), uniffi::export(async_runtime = "tokio"))]
+#[cfg_attr(target_arch = "wasm32", uniffi::export)]
+pub async fn send_setup_message(
+    config: AccountConfig,
+    keyring: Keyring,
+    prefer: PreferEncrypt,
+) -> Result<String, CoreError> {
+    let (code, raw) = autocrypt::setup_message(&keyring, &config.email, prefer)?;
+    let mut smtp = SmtpConn::open(&config.smtp, &config.credentials).await?;
+    smtp.send(&config.email, &[config.email.as_str()], raw)
+        .await?;
+    // As with `send_message`, the server took it at the final dot.
+    let _ = smtp.quit().await;
+    Ok(code)
+}
+
+/// The keys an Autocrypt Setup Message `address` sent itself carries, and
+/// the preference it gives. `Auth` when `code` doesn't open it.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands records over by value"
+)]
+pub fn import_setup_message(
+    raw: Vec<u8>,
+    address: String,
+    code: String,
+) -> Result<SetupImport, CoreError> {
+    autocrypt::import_setup_message(&raw, &address, &code)
+}
+
 /// Builds the raw message without sending it, for saving drafts; an
 /// encrypted one is encrypted to `keyring`'s secret keys only.
 #[uniffi::export]

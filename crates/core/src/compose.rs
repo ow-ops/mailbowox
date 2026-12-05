@@ -26,7 +26,7 @@ pub(crate) struct Outgoing {
 /// The message as one copy, the Bcc list included: a draft, or plain mail to
 /// send. An encrypted one opens with the sender's keys only.
 pub(crate) fn build(draft: &Draft, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
-    let message_id = message_id(draft)?;
+    let message_id = message_id(&draft.from.email)?;
     let autocrypt = autocrypt_header(draft, keyring);
     let headers = || headers(draft, &message_id, true, autocrypt.as_deref());
     if !draft.encrypt {
@@ -55,7 +55,7 @@ pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, Cor
             sent: raw,
         });
     }
-    let message_id = message_id(draft)?;
+    let message_id = message_id(&draft.from.email)?;
     let autocrypt = autocrypt_header(draft, keyring);
     let headers = |with_bcc| headers(draft, &message_id, with_bcc, autocrypt.as_deref());
     let shown_emails: Vec<&str> = shown.iter().map(|a| a.email.as_str()).collect();
@@ -181,10 +181,8 @@ pub(crate) fn lacking(keyring: &Keyring, addresses: &[&str]) -> Result<Vec<Strin
         .ok_or_else(no_own_key)
 }
 
-fn message_id(draft: &Draft) -> Result<String, CoreError> {
-    let domain = draft
-        .from
-        .email
+pub(crate) fn message_id(from: &str) -> Result<String, CoreError> {
+    let domain = from
         .rsplit_once('@')
         .map(|(_, domain)| domain)
         .ok_or_else(|| CoreError::invalid("the sender address has no domain"))?;
