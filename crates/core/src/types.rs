@@ -216,42 +216,56 @@ pub enum Encryption {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct SignatureCheck {
     pub status: SignatureStatus,
-    /// The signing key's, in upper-case hex, when one of the keys given made it.
+    /// The signing key's, or the S/MIME signer's certificate's (SHA-256), in
+    /// upper-case hex, when it is known.
     pub fingerprint: Option<String>,
+    /// The S/MIME signer's certificate, in PEM, as the message carried it.
+    #[serde(default)]
+    pub certificate: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum, serde::Serialize, serde::Deserialize)]
 pub enum SignatureStatus {
-    /// Made by a key that belongs to the sender's address, over this content.
+    /// Made by a key that belongs to the sender's address, over this content;
+    /// for S/MIME, by a trusted certificate.
     Valid,
     /// The content changed since it was signed, or the signature is broken.
     Invalid,
-    /// None of the keys given made it.
+    /// None of the keys given made it, or the message doesn't carry the
+    /// certificate that did.
     UnknownKey,
-    /// A good signature by a key that carries no user ID with the sender's address.
+    /// A good signature by a key or a certificate that doesn't name the
+    /// sender's address.
     OtherSigner,
+    /// A good S/MIME signature by a certificate no authority for mail vouches
+    /// for and the user hasn't accepted.
+    Untrusted,
 }
 
-/// Keys handed to the core for one call, armored. No `Debug`: it holds secret keys.
+/// Keys handed to the core for one call, as `Key::armored` holds them. No
+/// `Debug`: it holds secret keys.
 #[derive(Clone, Default, uniffi::Record)]
 pub struct Keyring {
     /// The account's own: they open what was encrypted to it.
     pub secret: Vec<String>,
-    /// Others', to check signatures with.
+    /// Others', to check signatures with. An S/MIME certificate here is
+    /// trusted as it is.
     pub public: Vec<String>,
 }
 
-/// An OpenPGP key as stored: `armored` holds its secret parts when it has them,
-/// so no `Debug`.
+/// An OpenPGP key, or an S/MIME certificate, as stored. `armored` holds the
+/// secret parts when it has them, so no `Debug`: OpenPGP armor, or PEM with
+/// the private key and the certificates.
 #[derive(Clone, uniffi::Record)]
-pub struct PgpKey {
+pub struct Key {
     pub armored: String,
-    /// Upper-case hex.
+    /// Upper-case hex: the certificate's SHA-256 for S/MIME.
     pub fingerprint: String,
-    /// The addresses its user IDs name, lower-cased.
+    /// The addresses its user IDs or its certificate name, lower-cased.
     pub emails: Vec<String>,
+    /// For S/MIME, the certificate's common name.
     pub user_ids: Vec<String>,
-    /// Seconds since the epoch.
+    /// Seconds since the epoch: when the certificate starts to be valid for S/MIME.
     pub created_at: i64,
 }
 

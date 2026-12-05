@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { createStore, useStore } from 'zustand';
 
 import { getAccount } from '@/accounts/store';
-import type { PgpKey } from '@/core';
+import type { Key } from '@/core';
 import { readItem, writeItem } from '@/utils/kv';
 import { shareFile } from '@/utils/share-file';
 import { getSecret, setSecret } from '@/utils/secret-store';
@@ -13,8 +13,9 @@ import { open, seal } from '@/vault/crypto';
 import { forgetSecuredBodies } from './public-keys';
 import { ownKeysSchema, type OwnKeys } from './schema';
 
-// The accounts' own OpenPGP keys, by fingerprint. Some iOS releases refuse secret-store values over 2 KB, which
-// an RSA key passes, so the keys are sealed in the app's storage under a key the secret store holds.
+// The accounts' own OpenPGP keys and S/MIME certificates, by fingerprint. Some iOS releases refuse secret-store
+// values over 2 KB, which an RSA key passes, so the keys are sealed in the app's storage under a key the secret
+// store holds.
 const KEY = 'pgp.keys';
 const SEALING_KEY = 'pgp.keys.key';
 
@@ -60,19 +61,19 @@ export async function secretKeysOf(accountId: string) {
   return account ? keysOf(keysStore.getState(), account.email).map((key) => key.armored) : [];
 }
 
-export function useOwnKeys(email: string): PgpKey[] {
+export function useOwnKeys(email: string): Key[] {
   // A store that can't be read says so when a key is added or used.
   loaded().catch(() => undefined);
   return keysOf(useStore(keysStore), email);
 }
 
 // Every account's: mail between them can be encrypted.
-export function useAllOwnKeys(): PgpKey[] {
+export function useAllOwnKeys(): Key[] {
   loaded().catch(() => undefined);
   return Object.values(useStore(keysStore)).flatMap((entry) => (entry.key ? [entry.key] : []));
 }
 
-export async function addOwnKeys(email: string, keys: PgpKey[]) {
+export async function addOwnKeys(email: string, keys: Key[]) {
   await loaded();
   const at = Date.now();
   await change(Object.fromEntries(keys.map((key) => [key.fingerprint, { account: email.toLowerCase(), updatedAt: at, key }])));
@@ -107,5 +108,12 @@ export const subscribeKeys = (listener: () => void) => keysStore.subscribe(liste
 // In groups of four, as OpenPGP programs show it to be compared aloud.
 export const formatFingerprint = (fingerprint: string) => fingerprint.replace(/(.{4})(?!$)/g, '$1 ');
 
-export const shareKey = (name: string, armored: string) =>
-  shareFile(`${name}.asc`, 'application/pgp-keys', utf8ToBytes(armored).buffer as ArrayBuffer);
+// S/MIME keys and certificates are PEM.
+export const isOpenPgp = (key: Key) => key.armored.startsWith('-----BEGIN PGP');
+
+export const keyKind = (key: Key) => (isOpenPgp(key) ? 'openpgp' : 'smime');
+
+export const shareKey = (name: string, key: Key) => {
+  const data = utf8ToBytes(key.armored).buffer as ArrayBuffer;
+  return isOpenPgp(key) ? shareFile(`${name}.asc`, 'application/pgp-keys', data) : shareFile(`${name}.pem`, 'application/x-pem-file', data);
+};

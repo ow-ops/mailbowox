@@ -186,7 +186,7 @@ mod tests {
         body::message_body,
         pgp::{Keys, generate, read_public},
         types::{
-            Address, Draft, Encryption, Keyring, MessageBody, OutgoingAttachment, PgpKey,
+            Address, Draft, Encryption, Key, Keyring, MessageBody, OutgoingAttachment,
             SignatureStatus,
         },
     };
@@ -218,11 +218,11 @@ mod tests {
         }
     }
 
-    fn key(email: &str) -> PgpKey {
+    fn key(email: &str) -> Key {
         generate(&format!("<{email}>")).unwrap()
     }
 
-    fn public(key: &PgpKey) -> String {
+    fn public(key: &Key) -> String {
         read_public(key.armored.as_bytes())
             .unwrap()
             .remove(0)
@@ -230,7 +230,7 @@ mod tests {
     }
 
     /// What `secret` makes of `raw`, checking signatures with `signer`'s key.
-    fn read(raw: &[u8], secret: &PgpKey, signer: &PgpKey) -> MessageBody {
+    fn read(raw: &[u8], secret: &Key, signer: &Key) -> MessageBody {
         let keyring = Keyring {
             secret: vec![secret.armored.clone()],
             public: vec![public(signer)],

@@ -1,0 +1,20 @@
+From: Ada <ada@example.org>
+To: Bob <bob@example.org>
+Subject: encrypted-3des
+Date: Mon, 1 Jun 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIBtwYJKoZIhvcNAQcDoIIBqDCCAaQCAQIxggEwMIIBLAIBAoAUaqEe2kaOcBpI
+ePNhK0Aa1GOu32kwDQYJKoZIhvcNAQEHMAAEggEAhIq8UWG2ivwEhKCBVsNgxaiH
+IgGQLn0/fwhbsaz48l2MUixRKtO/HNuMSkOLc/Xx7Az2r157aoGh91As3Mq+9MOp
+RnydRPjpk7tnXC+6qPOW2u59wv+2PaQaNMEZTN+P/3kFKLT8OKGZGB642+xhB29B
+aT9kAhTOEOZyZ1KB/whSHvnWP/IF0SOSlDJ+NXpmpwqahHhDmByvOem0+EU9N/S1
+Z79s+WQmwG85epsdHYSMFIr/tgq49Yzk1fYf36ZEs4AB7mqQJj3LiMr52bBqHSJA
+KSDzJIdPis/aT+Q8OM7NJR42jI2AENjczXLvyZh521DzwDmgBnZeVlzmjYj/kjBr
+BgkqhkiG9w0BBwEwFAYIKoZIhvcNAwcECCe2c4pAo6K0gEgJY/+4cmPcnN1ijATq
+rcAnEPpNdhYOg0CrLr1ich3vbhSrO5IwfpVBzJ1FkDO2a3y4xPzImq6vRvvBTJKN
+gkIGkTiDzRIYwpI=
+

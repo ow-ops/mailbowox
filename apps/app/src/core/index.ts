@@ -17,7 +17,7 @@ import type {
   MessageBody,
   MessageSummary,
   OAuthProvider,
-  PgpKey,
+  Key,
   QueuedMessage,
   Security,
   ServerConfig,
@@ -76,8 +76,8 @@ const fromBody = ({ encryption, signature, ...body }: native.MessageBody): Messa
     status: uncapitalize(native.SignatureStatus[signature.status]) as NonNullable<MessageBody['signature']>['status'],
   },
 });
-const fromPgpKey = (key: native.PgpKey): PgpKey => ({ ...key, createdAt: Number(key.createdAt) });
-const toPgpKey = (key: PgpKey): native.PgpKey => ({ ...key, createdAt: BigInt(key.createdAt) });
+const fromKey = (key: native.Key): Key => ({ ...key, createdAt: Number(key.createdAt) });
+const toKey = (key: Key): native.Key => ({ ...key, createdAt: BigInt(key.createdAt) });
 
 const fromStored = (message: native.StoredMessage) => ({ ...message, summary: fromSummary(message.summary) });
 const fromConversation = (c: native.Conversation) => ({
@@ -222,8 +222,8 @@ function wrapStore(store: native.MailStoreLike): MailStore {
     },
     fetchBody: async (session, message, allowRemote, secretKeys) =>
       fromBody(await store.fetchBody(nativeOf(session), message, allowRemote, secretKeys)),
-    savePublicKeys: (keys) => store.savePublicKeys(keys.map(toPgpKey)),
-    publicKeys: async () => (await store.publicKeys()).map(fromPgpKey),
+    savePublicKeys: (keys) => store.savePublicKeys(keys.map(toKey)),
+    publicKeys: async () => (await store.publicKeys()).map(fromKey),
     deletePublicKey: (fingerprint) => store.deletePublicKey(fingerprint),
     forgetSecuredBodies: () => store.forgetSecuredBodies(),
     blockedCount: (message) => store.blockedCount(message),
@@ -284,9 +284,9 @@ export const core = explainErrors<Core>({
   updateContact: (config, contact, draft) => native.updateContact(toConfig(config), contact, draft),
   deleteContact: (config, href, etag) => native.deleteContact(toConfig(config), href, etag),
   unsubscribeOneClick: (url) => native.unsubscribeOneClick(url),
-  pgpGenerateKey: (name, email) => fromPgpKey(native.pgpGenerateKey(name, email)),
-  pgpImportSecretKeys: (data, passphrase) => native.pgpImportSecretKeys(data, passphrase).map(fromPgpKey),
-  pgpReadPublicKeys: (data) => native.pgpReadPublicKeys(data).map(fromPgpKey),
+  pgpGenerateKey: (name, email) => fromKey(native.pgpGenerateKey(name, email)),
+  importSecretKeys: (data, passphrase) => native.importSecretKeys(data, passphrase).map(fromKey),
+  readPublicKeys: (data) => native.readPublicKeys(data).map(fromKey),
   openStore: async (path) => wrapStore(await native.MailStore.open(path)),
   openStoreWith: async (run, database) => wrapStore(await native.MailStore.openWith({ run: (request) => run(request) }, database)),
 });

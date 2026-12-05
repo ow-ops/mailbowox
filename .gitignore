@@ -13,6 +13,8 @@ fastlane/report.xml
 *.jks
 *.p8
 *.p12
+# Test identities made by crates/core/testdata/smime/make.sh.
+!crates/core/testdata/smime/*.p12
 *.keystore
 /gateway.db*
 /notes/

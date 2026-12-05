@@ -16,9 +16,9 @@ import { NativeMenu } from '@/components/native-menu';
 import { QueryState } from '@/components/query-state';
 import { ShortcutTooltip } from '@/components/shortcut-tooltip';
 import { ThemedText } from '@/components/themed-text';
-import { core, type Address, type AttachmentInfo, type Category, type MessageBody, type PgpKey } from '@/core';
+import { core, type Address, type AttachmentInfo, type Category, type MessageBody, type Key } from '@/core';
 import { explainError } from '@/core/errors';
-import { formatFingerprint, secretKeysOf } from '@/encryption/keys';
+import { formatFingerprint, isOpenPgp, secretKeysOf } from '@/encryption/keys';
 import { othersKeptFor, savePublicKeys } from '@/encryption/public-keys';
 import { Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useShortcuts } from '@/hooks/use-shortcuts';
@@ -344,7 +344,19 @@ function Security({ item, body }: { item: StoredItem; body: MessageBody }) {
     encryption !== 'none' && t(`mail.reader.security.${encryption}`),
     signature && t(`mail.reader.security.${signature.status}`, { name: sender ? addressName(sender) : '' }),
   ].filter(Boolean);
-  const warn = encryption === 'undecryptable' || signature?.status === 'invalid' || signature?.status === 'otherSigner';
+  const warn =
+    encryption === 'undecryptable' ||
+    signature?.status === 'invalid' ||
+    signature?.status === 'otherSigner' ||
+    signature?.status === 'untrusted';
+  const untrusted = signature?.status === 'untrusted' ? signature.certificate : undefined;
+  const trust = (certificate: string) => {
+    try {
+      void offerKeys(core.readPublicKeys(new TextEncoder().encode(certificate).buffer as ArrayBuffer));
+    } catch (error) {
+      showError(t('common.actionFailed'), explainError(error).summary);
+    }
+  };
   return (
     <View style={styles.remote}>
       <SymbolView
@@ -366,6 +378,9 @@ function Security({ item, body }: { item: StoredItem; body: MessageBody }) {
           size="small"
           onPress={() => router.push({ pathname: '/encryption', params: { account: item.account } })}
         />
+      )}
+      {untrusted && (
+        <Button label={t('mail.reader.security.trust')} variant="outline" size="small" onPress={() => trust(untrusted)} />
       )}
     </View>
   );
@@ -777,9 +792,11 @@ function useMixedAccount(item: StoredItem) {
   return mixed ? accounts.find((a) => a.id === item.account) : undefined;
 }
 
-// A key sent in a message is only kept once the reader saw whose it claims to be.
-async function offerKeys(keys: PgpKey[]) {
-  const list = keys.map((key) => `${key.userIds[0] ?? ''}\n${formatFingerprint(key.fingerprint)}`).join('\n');
+// A key sent in a message, or the certificate a signature came with, is only kept once the reader saw whose it
+// claims to be.
+async function offerKeys(keys: Key[]) {
+  const owner = (key: Key) => (isOpenPgp(key) ? (key.userIds[0] ?? '') : `${key.userIds[0] ?? ''} <${key.emails.join(', ')}>`);
+  const list = keys.map((key) => `${owner(key)}\n${formatFingerprint(key.fingerprint)}`).join('\n');
   const question = (await othersKeptFor(keys)) ? 'mail.reader.keyOfferOther' : 'mail.reader.keyOffer';
   confirmAction(t(question, { keys: list }), t('mail.reader.keyKeep'), () => {
     savePublicKeys(keys).then(
@@ -798,7 +815,7 @@ function Attachments({ message, attachments }: { message: MessageRef; attachment
       const data = await withSession(message.account, (s) =>
         s.fetchAttachment(message.mailbox, message.uidValidity, message.uid, info, secretKeys),
       );
-      if (info.mimeType === 'application/pgp-keys') return offerKeys(core.pgpReadPublicKeys(data));
+      if (info.mimeType === 'application/pgp-keys') return offerKeys(core.readPublicKeys(data));
       await openFile(info.filename ?? t('mail.reader.attachment'), info.mimeType, data);
     },
     onError: (error) => showError(t('mail.reader.openFailed'), explainError(error).summary),

@@ -366,29 +366,39 @@
   },
   "encryption": {
     "title": "End-to-end encryption",
-    "own": "Your OpenPGP keys",
-    "ownHint": "Mail encrypted to these keys opens here, and what you send encrypted is signed with them. With sync on, they go to your other devices with your accounts.",
-    "create": "Create a key",
-    "import": "Import a key",
+    "own": "Your OpenPGP keys and S/MIME certificates",
+    "ownHint": "Mail encrypted to these opens here, and what you send encrypted is signed with your OpenPGP key. With sync on, they go to your other devices with your accounts.",
+    "create": "Create an OpenPGP key",
+    "import": "Import a key or certificate",
     "others": "Correspondents' keys",
-    "othersHint": "The public keys of the people who write to you. They tell whether a signed message really comes from its sender.",
+    "othersHint": "The public keys and certificates of the people who write to you. They tell whether a signed message really comes from its sender; a certificate kept here is trusted as it is.",
     "importOther": "Import a key file",
     "added_one": "Key added",
     "added_other": "{{count}} keys added",
-    "share": "Share key",
-    "sharePublic": "Share public key",
+    "share": {
+      "openpgp": "Share key",
+      "smime": "Share certificate"
+    },
+    "sharePublic": {
+      "openpgp": "Share public key",
+      "smime": "Share certificate"
+    },
     "exportSecret": "Export secret key",
     "exportWarning": "Whoever holds this file can read all mail encrypted to you and sign as you. It isn't protected by a passphrase: keep it somewhere safe.",
     "remove": "Remove key",
     "removeWarning": "Mail encrypted to this key won't open on any of your devices anymore. Export it first to keep it.",
     "removeOther": "Remove the key of {{name}}? Their signatures can no longer be checked.",
     "importHeadline": "Import your key",
-    "importIntro": "Choose the secret key file of {{email}}, as exported by GnuPG, Thunderbird or another OpenPGP program.",
+    "importIntro": "Choose the secret key file of {{email}}: an OpenPGP key exported by GnuPG or Thunderbird, or an S/MIME certificate with its private key (.p12 or .pfx).",
     "choose": "Choose a file",
-    "passphraseIntro": "This key is protected by a passphrase. mailbowox keeps it without one, in this device's secure storage.",
-    "passphrase": "Passphrase",
-    "wrongPassphrase": "This passphrase doesn't open the key.",
+    "passphraseIntro": "This file is protected by a passphrase or a password. mailbowox keeps the key without one, in this device's secure storage.",
+    "passphrase": "Passphrase or password",
+    "wrongPassphrase": "This doesn't open the file.",
     "importAction": "Import",
-    "notAKey": "This file holds no OpenPGP key this app can use."
+    "notAKey": "This file holds no key or certificate this app can use.",
+    "kind": {
+      "openpgp": "OpenPGP key",
+      "smime": "S/MIME certificate"
+    }
   }
 }

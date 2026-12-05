@@ -366,29 +366,39 @@
   },
   "encryption": {
     "title": "Chiffrement de bout en bout",
-    "own": "Vos clés OpenPGP",
-    "ownHint": "Les messages chiffrés pour ces clés s'ouvrent ici, et ceux que vous envoyez chiffrés sont signés avec elles. Avec la synchronisation, elles vont sur vos autres appareils avec vos comptes.",
-    "create": "Créer une clé",
-    "import": "Importer une clé",
+    "own": "Vos clés OpenPGP et certificats S/MIME",
+    "ownHint": "Les messages chiffrés pour ces clés s'ouvrent ici, et ceux que vous envoyez chiffrés sont signés avec votre clé OpenPGP. Avec la synchronisation, elles vont sur vos autres appareils avec vos comptes.",
+    "create": "Créer une clé OpenPGP",
+    "import": "Importer une clé ou un certificat",
     "others": "Clés de vos correspondants",
-    "othersHint": "Les clés publiques des personnes qui vous écrivent. Elles indiquent si un message signé vient bien de son expéditeur.",
+    "othersHint": "Les clés publiques et certificats des personnes qui vous écrivent. Ils indiquent si un message signé vient bien de son expéditeur ; un certificat gardé ici est considéré comme fiable tel quel.",
     "importOther": "Importer un fichier de clé",
     "added_one": "Clé ajoutée",
     "added_other": "{{count}} clés ajoutées",
-    "share": "Partager la clé",
-    "sharePublic": "Partager la clé publique",
+    "share": {
+      "openpgp": "Partager la clé",
+      "smime": "Partager le certificat"
+    },
+    "sharePublic": {
+      "openpgp": "Partager la clé publique",
+      "smime": "Partager le certificat"
+    },
     "exportSecret": "Exporter la clé secrète",
     "exportWarning": "Quiconque détient ce fichier peut lire tout le courrier chiffré pour vous et signer en votre nom. Il n'est pas protégé par une phrase secrète : gardez-le en lieu sûr.",
     "remove": "Supprimer la clé",
     "removeWarning": "Les messages chiffrés pour cette clé ne s'ouvriront plus sur aucun de vos appareils. Exportez-la d'abord pour la garder.",
     "removeOther": "Supprimer la clé de {{name}} ? Ses signatures ne pourront plus être vérifiées.",
     "importHeadline": "Importer votre clé",
-    "importIntro": "Choisissez le fichier de clé secrète de {{email}}, tel qu'exporté par GnuPG, Thunderbird ou un autre logiciel OpenPGP.",
+    "importIntro": "Choisissez le fichier de clé secrète de {{email}} : une clé OpenPGP exportée par GnuPG ou Thunderbird, ou un certificat S/MIME avec sa clé privée (.p12 ou .pfx).",
     "choose": "Choisir un fichier",
-    "passphraseIntro": "Cette clé est protégée par une phrase secrète. mailbowox la garde sans, dans le stockage sécurisé de cet appareil.",
-    "passphrase": "Phrase secrète",
-    "wrongPassphrase": "Cette phrase secrète n'ouvre pas la clé.",
+    "passphraseIntro": "Ce fichier est protégé par une phrase secrète ou un mot de passe. mailbowox garde la clé sans, dans le stockage sécurisé de cet appareil.",
+    "passphrase": "Phrase secrète ou mot de passe",
+    "wrongPassphrase": "Ceci n'ouvre pas le fichier.",
     "importAction": "Importer",
-    "notAKey": "Ce fichier ne contient aucune clé OpenPGP utilisable."
+    "notAKey": "Ce fichier ne contient aucune clé ni aucun certificat utilisable.",
+    "kind": {
+      "openpgp": "Clé OpenPGP",
+      "smime": "Certificat S/MIME"
+    }
   }
 }

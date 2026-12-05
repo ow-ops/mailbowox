@@ -29,7 +29,7 @@ import type {
   MessageSummary as NativeMessageSummary,
   Encryption as NativeEncryption,
   Keyring,
-  PgpKey as NativePgpKey,
+  Key as NativeKey,
   SignatureCheck as NativeSignatureCheck,
   SignatureStatus as NativeSignatureStatus,
   Security as NativeSecurity,
@@ -82,7 +82,7 @@ export type MessageBody = Omit<NativeMessageBody, 'encryption' | 'signature'> & 
   encryption: Encryption;
   signature?: SignatureCheck;
 };
-export type PgpKey = Omit<NativePgpKey, 'createdAt'> & { createdAt: number };
+export type Key = Omit<NativeKey, 'createdAt'> & { createdAt: number };
 export type MailItem = Omit<NativeMailItem, 'summary'> & { summary: MessageSummary };
 type StoredMessage = Omit<NativeStoredMessage, 'summary'> & { summary: MessageSummary };
 // `latest` is the newest message in the viewed mailbox, `inView` all of them there, `messages` the whole
@@ -151,8 +151,8 @@ export interface MailStore {
   oldest(account: string, mailbox: string): Promise<Oldest | undefined>;
   cachedBody(message: MessageRef, allowRemote: boolean): Promise<MessageBody | undefined>;
   fetchBody(session: MailSession, message: MessageRef, allowRemote: boolean, secretKeys: string[]): Promise<MessageBody>;
-  savePublicKeys(keys: PgpKey[]): Promise<void>;
-  publicKeys(): Promise<PgpKey[]>;
+  savePublicKeys(keys: Key[]): Promise<void>;
+  publicKeys(): Promise<Key[]>;
   deletePublicKey(fingerprint: string): Promise<void>;
   forgetSecuredBodies(): Promise<void>;
   blockedCount(message: MessageRef): Promise<number | undefined>;
@@ -199,9 +199,9 @@ export interface Core {
   updateContact(config: AccountConfig, contact: Contact, draft: ContactDraft): Promise<Contact>;
   deleteContact(config: AccountConfig, href: string, etag: string | undefined): Promise<void>;
   unsubscribeOneClick(url: string): Promise<void>;
-  pgpGenerateKey(name: string, email: string): PgpKey;
-  pgpImportSecretKeys(data: ArrayBuffer, passphrase: string): PgpKey[];
-  pgpReadPublicKeys(data: ArrayBuffer): PgpKey[];
+  pgpGenerateKey(name: string, email: string): Key;
+  importSecretKeys(data: ArrayBuffer, passphrase: string): Key[];
+  readPublicKeys(data: ArrayBuffer): Key[];
   openStore(path: string): Promise<MailStore>;
   openStoreWith(run: (request: ArrayBuffer) => Promise<ArrayBuffer>, database: string): Promise<MailStore>;
 }

@@ -19,10 +19,10 @@ jest.mock('@/accounts/store', () => ({
   accountConfig: async () => ({}),
   getAccount: (id: string) => ({ id }),
 }));
-jest.mock('@/core', () => ({ core: { sendMessage: jest.fn(), pgpReadPublicKeys: jest.fn() } }));
+jest.mock('@/core', () => ({ core: { sendMessage: jest.fn(), readPublicKeys: jest.fn() } }));
 jest.mock('@/encryption/keys', () => ({ secretKeysOf: async () => ['own secret'], getSyncedKeys: jest.fn(async () => ({})) }));
 
-const { core } = jest.requireMock<{ core: { sendMessage: jest.Mock; pgpReadPublicKeys: jest.Mock } }>('@/core');
+const { core } = jest.requireMock<{ core: { sendMessage: jest.Mock; readPublicKeys: jest.Mock } }>('@/core');
 const { getSyncedKeys } = jest.requireMock<{ getSyncedKeys: jest.Mock }>('@/encryption/keys');
 const online = isOnline as jest.Mock;
 
@@ -85,7 +85,7 @@ describe('flushOutbox', () => {
   it("encrypts to your other accounts with their keys' public halves", async () => {
     await store.enqueue('a', { ...draft('to myself'), encrypt: true, to: [{ email: 'other@example.com' }] }, null);
     getSyncedKeys.mockResolvedValueOnce({ F: { account: 'other@example.com', updatedAt: 1, key: { armored: 'secret' } } });
-    core.pgpReadPublicKeys.mockReturnValue([{ armored: 'public half', emails: ['other@example.com'] }]);
+    core.readPublicKeys.mockReturnValue([{ armored: 'public half', emails: ['other@example.com'] }]);
     core.sendMessage.mockResolvedValue(new Uint8Array());
 
     await flushOutbox();

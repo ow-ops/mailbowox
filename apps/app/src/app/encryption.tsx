@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useAccounts, type Account } from '@/accounts/store';
 import { Row, Section, SettingsScreen } from '@/components/settings';
-import { core, type PgpKey } from '@/core';
-import { addOwnKeys, formatFingerprint, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
+import { core, type Key } from '@/core';
+import { addOwnKeys, formatFingerprint, keyKind, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
 import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { confirmAction } from '@/utils/dialog';
 
@@ -23,22 +23,25 @@ function Encryption({ account }: { account: Account }) {
     mutationFn: () => addOwnKeys(account.email, [core.pgpGenerateKey(account.displayName, account.email)]),
   });
 
-  const sharePublic = (key: PgpKey) => {
-    void shareKey(account.email, publicHalf(key).armored);
+  const sharePublic = (key: Key) => {
+    void shareKey(account.email, publicHalf(key));
   };
-  const exportSecret = (key: PgpKey) =>
+  const exportSecret = (key: Key) =>
     confirmAction(t('settings.encryption.exportWarning'), t('settings.encryption.exportSecret'), () => {
-      void shareKey(`${account.email}-secret`, key.armored);
+      void shareKey(`${account.email}-secret`, key);
     });
-  const remove = (key: PgpKey) =>
+  const remove = (key: Key) =>
     confirmAction(t('settings.encryption.removeWarning'), t('settings.encryption.remove'), () => {
       void removeOwnKey(key.fingerprint);
     });
   return (
     <SettingsScreen title={t('settings.encryption.title')}>
       {keys.map((key) => (
-        <Section key={key.fingerprint} title={key.userIds[0] ?? account.email} footer={formatFingerprint(key.fingerprint)}>
-          <Row title={t('settings.encryption.sharePublic')} onPress={() => sharePublic(key)} />
+        <Section
+          key={key.fingerprint}
+          title={key.userIds[0] ?? account.email}
+          footer={`${t(`settings.encryption.kind.${keyKind(key)}`)} · ${formatFingerprint(key.fingerprint)}`}>
+          <Row title={t(`settings.encryption.sharePublic.${keyKind(key)}`)} onPress={() => sharePublic(key)} />
           <Row title={t('settings.encryption.exportSecret')} onPress={() => exportSecret(key)} />
           <Row title={t('settings.encryption.remove')} destructive onPress={() => remove(key)} />
         </Section>
@@ -48,7 +51,7 @@ function Encryption({ account }: { account: Account }) {
         <Row
           title={t('settings.encryption.import')}
           chevron
-          onPress={() => router.push({ pathname: '/pgp-import', params: { account: account.id } })}
+          onPress={() => router.push({ pathname: '/key-import', params: { account: account.id } })}
         />
       </Section>
       <Section footer={t('settings.encryption.othersHint')}>

@@ -33,6 +33,7 @@ mod properties;
 mod providers;
 mod sanitize;
 mod session;
+mod smime;
 mod smtp;
 mod store;
 mod summary;
@@ -101,7 +102,7 @@ pub fn mailbox_imap_name(name: String) -> String {
     clippy::needless_pass_by_value,
     reason = "UniFFI hands strings over by value"
 )]
-pub fn pgp_generate_key(name: String, email: String) -> Result<PgpKey, CoreError> {
+pub fn pgp_generate_key(name: String, email: String) -> Result<Key, CoreError> {
     let name = name.trim();
     if name.is_empty() {
         pgp::generate(&format!("<{email}>"))
@@ -110,26 +111,35 @@ pub fn pgp_generate_key(name: String, email: String) -> Result<PgpKey, CoreError
     }
 }
 
-/// The secret keys in an exported file, armored or binary, freed of their
-/// passphrase. `Auth` when one is protected and `passphrase` doesn't open it.
+/// The secret keys in an exported file, freed of their passphrase: OpenPGP,
+/// armored or binary, or an S/MIME key with its certificates, in PKCS #12 or
+/// PEM. `Auth` when one is protected and `passphrase` doesn't open it.
 #[uniffi::export]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands records over by value"
 )]
-pub fn pgp_import_secret_keys(data: Vec<u8>, passphrase: String) -> Result<Vec<PgpKey>, CoreError> {
-    pgp::import_secret(&data, &passphrase)
+pub fn import_secret_keys(data: Vec<u8>, passphrase: String) -> Result<Vec<Key>, CoreError> {
+    if smime::recognizes(&data) {
+        smime::import_secret(&data, &passphrase)
+    } else {
+        pgp::import_secret(&data, &passphrase)
+    }
 }
 
-/// The public keys in a file or an attachment, armored or binary; a secret
-/// key gives its public half.
+/// The public keys in a file or an attachment: OpenPGP keys, armored or
+/// binary, where a secret key gives its public half, or S/MIME certificates.
 #[uniffi::export]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands records over by value"
 )]
-pub fn pgp_read_public_keys(data: Vec<u8>) -> Result<Vec<PgpKey>, CoreError> {
-    pgp::read_public(&data)
+pub fn read_public_keys(data: Vec<u8>) -> Result<Vec<Key>, CoreError> {
+    if smime::recognizes(&data) {
+        smime::read_certificates(&data)
+    } else {
+        pgp::read_public(&data)
+    }
 }
 
 /// The provider whose OAuth sign-in a server takes in place of a password.

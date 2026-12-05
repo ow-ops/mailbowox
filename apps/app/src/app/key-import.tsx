@@ -17,7 +17,7 @@ import { handlesError } from '@/utils/query-client';
 import { pickFile } from '@/utils/pick-file';
 
 // A key protected by a passphrase asks for it once; the key is kept without it.
-export default function PgpImportScreen() {
+export default function KeyImportScreen() {
   const { t } = useTranslation();
   const { account: id } = useLocalSearchParams<{ account: string }>();
   const email = getAccount(id)?.email ?? '';
@@ -28,7 +28,7 @@ export default function PgpImportScreen() {
   const add = useMutation({
     meta: handlesError,
     mutationFn: ({ data, passphrase }: { data: ArrayBuffer; passphrase: string }) =>
-      addOwnKeys(email, core.pgpImportSecretKeys(data, passphrase)),
+      addOwnKeys(email, core.importSecretKeys(data, passphrase)),
     onSuccess: () => router.back(),
     onError: (error) => setLocked((was) => was || coreErrorKind(error) === 'auth'),
   });

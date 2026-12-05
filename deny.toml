@@ -9,7 +9,7 @@ ignore = [
   # rPGP 0.21, behind the OpenPGP mail, pins rsa 0.9 and crypto-bigint 0.5. Their timing leaks
   # need many timed decryptions or signatures with an RSA or NIST-curve key; the keys the app
   # makes are Curve25519. https://github.com/rpgp/rpgp/pull/573 moves rPGP to the fixed releases.
-  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 through rPGP, until rpgp/rpgp#573" },
+  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9, through rPGP until rpgp/rpgp#573 and for S/MIME: mail is decrypted offline, so its timing can't be measured" },
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 through rPGP, until rpgp/rpgp#573" },
   # Only curve25519-dalek's AVX-512 backend, which takes a nightly compiler; the app builds on stable.
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only, nightly only" },
@@ -106,7 +106,11 @@ skip = [
 ]
 # rPGP 0.21 is on the RustCrypto releases before the ones the rest of the workspace takes;
 # rpgp/rpgp#573 moves it on.
-skip-tree = [{ crate = "pgp", reason = "older RustCrypto releases, until rpgp/rpgp#573" }]
+# apns-h2 (APNs, gateway only) reads its PKCS #12 with an older p12-keystore than S/MIME imports with.
+skip-tree = [
+  { crate = "pgp", reason = "older RustCrypto releases, until rpgp/rpgp#573" },
+  { crate = "apns-h2", reason = "older p12-keystore and RustCrypto releases" },
+]
 
 [sources]
 unknown-registry = "deny"

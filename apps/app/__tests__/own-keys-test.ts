@@ -1,4 +1,4 @@
-import type { PgpKey } from '@/core';
+import type { Key } from '@/core';
 
 const mockStorage = new Map<string, string>();
 const mockSecrets = new Map<string, string>();
@@ -23,7 +23,7 @@ jest.mock('@/vault/crypto', () => ({
   open: (key: Uint8Array, data: Uint8Array) => data.map((byte) => byte ^ (key[0] | 1)),
 }));
 
-const key = (fingerprint: string): PgpKey => ({
+const key = (fingerprint: string): Key => ({
   armored: `secret ${fingerprint}`,
   fingerprint,
   emails: ['ada@example.org'],

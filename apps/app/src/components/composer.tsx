@@ -19,7 +19,7 @@ import { SenderPicker } from '@/components/sender-picker';
 import { ThemedText, textStyles } from '@/components/themed-text';
 import { core, type Address, type AttachmentInfo, type Draft, type DraftAttachment, type OutgoingAttachment } from '@/core';
 import { ColumnWidth, frameless, Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
-import { useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
+import { isOpenPgp, useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
 import { usePublicKeys } from '@/encryption/public-keys';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { useTheme } from '@/hooks/use-theme';
@@ -105,10 +105,10 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const [showCopies, setShowCopies] = useState(() => allRecipients(cc).length + allRecipients(bcc).length > 0);
   const [subject, setSubject] = useState(saved?.subject ?? prefill?.subject ?? '');
   const [encrypt, setEncrypt] = useState(saved?.encrypt ?? prefill?.encrypt ?? false);
-  // Keys belong to the account, whichever of its addresses sends.
-  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email);
-  const allOwnKeys = useAllOwnKeys();
-  const publicKeys = usePublicKeys().data;
+  // Keys belong to the account, whichever of its addresses sends. Mail is encrypted with OpenPGP only.
+  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email).filter(isOpenPgp);
+  const allOwnKeys = useAllOwnKeys().filter(isOpenPgp);
+  const publicKeys = usePublicKeys().data?.filter(isOpenPgp);
   const signatureOf = (account: string) => accounts.find((a) => a.id === account)?.signature;
   const quotedRich = prefill?.html ?? '';
   const [initialHtml] = useState(

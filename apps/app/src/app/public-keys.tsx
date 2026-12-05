@@ -2,8 +2,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { Row, Section, SettingsScreen } from '@/components/settings';
-import { core, type PgpKey } from '@/core';
-import { formatFingerprint, shareKey } from '@/encryption/keys';
+import { core, type Key } from '@/core';
+import { formatFingerprint, keyKind, shareKey } from '@/encryption/keys';
 import { deletePublicKey, savePublicKeys, usePublicKeys } from '@/encryption/public-keys';
 import { ask, confirmAction } from '@/utils/dialog';
 import { pickFile } from '@/utils/pick-file';
@@ -18,7 +18,7 @@ export default function PublicKeysScreen() {
     mutationFn: async () => {
       const data = await pickFile();
       if (!data) return [];
-      const keys = core.pgpReadPublicKeys(data);
+      const keys = core.readPublicKeys(data);
       await savePublicKeys(keys);
       return keys;
     },
@@ -26,11 +26,11 @@ export default function PublicKeysScreen() {
     onError: () => showError(t('settings.encryption.notAKey')),
   });
 
-  const manage = (key: PgpKey) =>
+  const manage = (key: Key) =>
     ask(formatFingerprint(key.fingerprint), [
       {
-        label: t('settings.encryption.share'),
-        onPress: () => void shareKey(key.emails[0] ?? key.fingerprint, key.armored),
+        label: t(`settings.encryption.share.${keyKind(key)}`),
+        onPress: () => void shareKey(key.emails[0] ?? key.fingerprint, key),
       },
       {
         label: t('settings.encryption.remove'),
@@ -50,7 +50,7 @@ export default function PublicKeysScreen() {
           <Row
             key={key.fingerprint}
             title={key.userIds[0] ?? key.fingerprint}
-            detail={formatFingerprint(key.fingerprint)}
+            detail={`${t(`settings.encryption.kind.${keyKind(key)}`)} · ${formatFingerprint(key.fingerprint)}`}
             onPress={() => manage(key)}
           />
         ))}

@@ -4,14 +4,14 @@ use super::{
     MailStore,
     messages::{now, text},
 };
-use crate::{error::CoreError, pgp, types::PgpKey};
+use crate::{error::CoreError, types::Key};
 
-/// Others' OpenPGP keys, one row for each address a key names.
+/// Others' OpenPGP keys and S/MIME certificates, one row for each address one names.
 #[cfg_attr(not(target_arch = "wasm32"), uniffi::export(async_runtime = "tokio"))]
 #[cfg_attr(target_arch = "wasm32", uniffi::export)]
 impl MailStore {
     /// A key saved again replaces the earlier copy, with the user IDs it has now.
-    pub async fn save_public_keys(&self, keys: Vec<PgpKey>) -> Result<(), CoreError> {
+    pub async fn save_public_keys(&self, keys: Vec<Key>) -> Result<(), CoreError> {
         let mut statements = Vec::new();
         for key in &keys {
             statements.push(statement!(
@@ -31,7 +31,7 @@ impl MailStore {
         self.exec.batch(statements).await.map(drop)
     }
 
-    pub async fn public_keys(&self) -> Result<Vec<PgpKey>, CoreError> {
+    pub async fn public_keys(&self) -> Result<Vec<Key>, CoreError> {
         let rows = self
             .rows(statement!(
                 "SELECT armored FROM pgp_keys GROUP BY fingerprint ORDER BY MIN(email)"
@@ -39,7 +39,7 @@ impl MailStore {
             .await?;
         let mut keys = Vec::new();
         for row in &rows {
-            keys.extend(pgp::read_public(text(row, 0)?.as_bytes())?);
+            keys.extend(crate::read_public_keys(text(row, 0)?.as_bytes().to_vec())?);
         }
         Ok(keys)
     }

@@ -29,10 +29,12 @@ jest.mock('@/mail/forward', () => ({ fetchForwarded: jest.fn() }));
 jest.mock('@/mail/undo-send', () => ({ sendWithUndo: jest.fn() }));
 jest.mock('@/mail/from', () => ({ ...jest.requireActual('@/mail/from'), setLastFrom: jest.fn() }));
 jest.mock('@/mail/store', () => jest.requireActual('../jest/mail-store'));
+const PGP = '-----BEGIN PGP PUBLIC KEY BLOCK-----';
 const mockOwnKeys: unknown[] = [];
 jest.mock('@/encryption/keys', () => ({
   useOwnKeys: (email: string) => (email === mockAccount.email ? mockOwnKeys : []),
   useAllOwnKeys: () => mockOwnKeys,
+  isOpenPgp: jest.requireActual<typeof import('@/encryption/keys')>('@/encryption/keys').isOpenPgp,
 }));
 jest.mock('react-native-enriched-html', () => jest.requireActual('../jest/enriched-html'));
 jest.mock('@/utils/kv', () => {
@@ -108,9 +110,13 @@ describe('composer', () => {
   });
 
   it('waits to send encrypted until every recipient has a key, and never turns encryption off itself', async () => {
-    mockOwnKeys.push({ fingerprint: 'OWN', emails: ['me@example.org'] });
+    mockOwnKeys.push({ armored: PGP, fingerprint: 'OWN', emails: ['me@example.org'] });
     const { store } = jest.requireMock<typeof import('../jest/mail-store')>('@/mail/store');
-    await store.savePublicKeys([{ armored: '', fingerprint: 'B', emails: ['bob@example.org'], userIds: [], createdAt: 0 }]);
+    await store.savePublicKeys([
+      { armored: PGP, fingerprint: 'B', emails: ['bob@example.org'], userIds: [], createdAt: 0 },
+      // Sending S/MIME isn't there yet.
+      { armored: '-----BEGIN CERTIFICATE-----', fingerprint: 'C', emails: ['carol@example.org'], userIds: [], createdAt: 0 },
+    ]);
     const user = userEvent.setup();
     await renderWithQueries(<Composer sender={sender} recipient={{ email: 'bob@example.org' }} />);
     const send = () => screen.getByRole('button', { name: 'Send' });
@@ -133,7 +139,7 @@ describe('composer', () => {
   });
 
   it("encrypts from an alias with the account's key, and to your own address", async () => {
-    mockOwnKeys.push({ fingerprint: 'OWN', emails: ['me@example.org'] });
+    mockOwnKeys.push({ armored: PGP, fingerprint: 'OWN', emails: ['me@example.org'] });
     const user = userEvent.setup();
     const alias = { account: 'a', address: { email: 'hello@example.org' } };
     await renderWithQueries(<Composer sender={alias} recipient={{ email: 'me@example.org' }} />);

@@ -2,7 +2,7 @@ mod common;
 
 use mailbowox_core::{
     Address, AttachmentInfo, CoreError, Encryption, Flags, Keyring, OutgoingAttachment,
-    SignatureStatus, build_message, pgp_generate_key, pgp_import_secret_keys, pgp_read_public_keys,
+    SignatureStatus, build_message, import_secret_keys, pgp_generate_key, read_public_keys,
     send_message,
 };
 
@@ -133,7 +133,7 @@ async fn mail_encrypted_by_gnupg_opens_from_the_server_with_its_attachment() {
     let Some(()) = common::local_server() else {
         return;
     };
-    let secret: Vec<String> = pgp_import_secret_keys(
+    let secret: Vec<String> = import_secret_keys(
         include_bytes!("../testdata/pgp/bob.sec.asc").to_vec(),
         "bob passphrase".into(),
     )
@@ -141,7 +141,7 @@ async fn mail_encrypted_by_gnupg_opens_from_the_server_with_its_attachment() {
     .into_iter()
     .map(|key| key.armored)
     .collect();
-    let public = pgp_read_public_keys(include_bytes!("../testdata/pgp/alice.pub.asc").to_vec())
+    let public = read_public_keys(include_bytes!("../testdata/pgp/alice.pub.asc").to_vec())
         .expect("Alice's key")
         .into_iter()
         .map(|key| key.armored)
@@ -187,7 +187,7 @@ async fn mail_sent_encrypted_opens_for_its_recipient_and_is_signed_by_its_sender
         pgp_generate_key(name.into(), format!("{name}@mailbowox.test")).expect("a key")
     };
     let public = |secret: &str| {
-        pgp_read_public_keys(secret.as_bytes().to_vec())
+        read_public_keys(secret.as_bytes().to_vec())
             .expect("its public half")
             .into_iter()
             .map(|key| key.armored)
@@ -243,7 +243,7 @@ async fn a_bcc_copy_refused_after_the_others_went_out_is_unconfirmed() {
     };
     let key = |email: &str| pgp_generate_key(String::new(), email.into()).expect("a key");
     let public = |secret: &str| {
-        pgp_read_public_keys(secret.as_bytes().to_vec())
+        read_public_keys(secret.as_bytes().to_vec())
             .expect("its public half")
             .into_iter()
             .map(|key| key.armored)

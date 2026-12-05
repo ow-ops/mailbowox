@@ -13,11 +13,16 @@ extend-exclude = [
   "crates/core/data/trackers.tsv",
   # Base64 of the OpenPGP keys tests read.
   "crates/core/testdata/pgp/*.asc",
+  # Base64 of the S/MIME fixtures and of the authorities trusted for mail.
+  "crates/core/testdata/smime/",
+  "crates/core/src/smime/roots.pem",
   # Licence texts of dependencies, written by scripts/licenses.mjs.
   "apps/app/src/licenses.json",
 ]
 
 [default.extend-words]
+# Triple DES, encrypt-decrypt-encrypt.
+ede = "ede"
 # Simulator UDID and the SF Symbol name.
 udid = "udid"
 mappin = "mappin"

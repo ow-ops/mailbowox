@@ -121,7 +121,9 @@
       "invalid": "The signature doesn't hold: the message changed after it was signed.",
       "otherSigner": "Signed with a key that isn't {{name}}'s.",
       "unknownKey": "Signed, but no key of {{name}} is here to check it.",
-      "setUp": "Keys"
+      "setUp": "Keys",
+      "untrusted": "Signed with a certificate that no authority vouches for and that you haven't trusted.",
+      "trust": "Trust"
     },
     "keyOffer": "Keep this key to check what its owner signs?\n\n{{keys}}",
     "keyOfferOther": "Another key is already kept for this address. Keep this one too? Anyone can send a key in someone's name: keep it only if it came from its owner.\n\n{{keys}}",

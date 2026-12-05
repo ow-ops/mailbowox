@@ -17,7 +17,7 @@ use rand::rngs::OsRng;
 
 use crate::{
     error::CoreError,
-    types::{Keyring, PgpKey, SignatureCheck, SignatureStatus},
+    types::{Key, Keyring, SignatureCheck, SignatureStatus},
 };
 
 /// A `Keyring` read. Keys that don't parse are left out: each was read when
@@ -79,7 +79,7 @@ impl Keys {
 
 /// A new key for `user_id` (`Name <address>`): Ed25519 to certify and sign,
 /// X25519 to encrypt to. Version 4, which every OpenPGP program reads.
-pub(crate) fn generate(user_id: &str) -> Result<PgpKey, CoreError> {
+pub(crate) fn generate(user_id: &str) -> Result<Key, CoreError> {
     let encryption = SubkeyParamsBuilder::default()
         .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
         .can_encrypt(EncryptionCaps::All)
@@ -101,7 +101,7 @@ pub(crate) fn generate(user_id: &str) -> Result<PgpKey, CoreError> {
 /// The secret keys in `data`, armored or binary, without the passphrase that
 /// protected them: the secret store keeps them from then on. `Auth` when a
 /// key is protected and `passphrase` doesn't open it.
-pub(crate) fn import_secret(data: &[u8], passphrase: &str) -> Result<Vec<PgpKey>, CoreError> {
+pub(crate) fn import_secret(data: &[u8], passphrase: &str) -> Result<Vec<Key>, CoreError> {
     let password = Password::from(passphrase);
     let locked = |_| CoreError::Auth {
         message: "the passphrase does not open the key".to_owned(),
@@ -124,8 +124,8 @@ pub(crate) fn import_secret(data: &[u8], passphrase: &str) -> Result<Vec<PgpKey>
 }
 
 /// The public keys in `data`, armored or binary; a secret key gives its public half.
-pub(crate) fn read_public(data: &[u8]) -> Result<Vec<PgpKey>, CoreError> {
-    let keys: Vec<PgpKey> = read(data)?
+pub(crate) fn read_public(data: &[u8]) -> Result<Vec<Key>, CoreError> {
+    let keys: Vec<Key> = read(data)?
         .into_iter()
         .map(|key| match key {
             PublicOrSecret::Public(key) => public_key(&key),
@@ -148,9 +148,9 @@ fn read(data: &[u8]) -> Result<Vec<PublicOrSecret>, CoreError> {
         .collect())
 }
 
-fn secret_key(key: &SignedSecretKey) -> Result<PgpKey, CoreError> {
+fn secret_key(key: &SignedSecretKey) -> Result<Key, CoreError> {
     let public = key.to_public_key();
-    Ok(PgpKey {
+    Ok(Key {
         armored: key
             .to_armored_string(ArmorOptions::default())
             .map_err(CoreError::protocol)?,
@@ -158,14 +158,14 @@ fn secret_key(key: &SignedSecretKey) -> Result<PgpKey, CoreError> {
     })
 }
 
-fn public_key(key: &SignedPublicKey) -> Result<PgpKey, CoreError> {
+fn public_key(key: &SignedPublicKey) -> Result<Key, CoreError> {
     let user_ids: Vec<String> = key
         .details
         .users
         .iter()
         .filter_map(|user| user.id.as_str().map(str::to_owned))
         .collect();
-    Ok(PgpKey {
+    Ok(Key {
         armored: key
             .to_armored_string(ArmorOptions::default())
             .map_err(CoreError::protocol)?,
@@ -312,6 +312,7 @@ pub(crate) fn verify_detached(
         return SignatureCheck {
             status: SignatureStatus::Invalid,
             fingerprint: None,
+            certificate: None,
         };
     };
     check(Some(&signature.signature), keys, sender, |key| {
@@ -387,12 +388,14 @@ fn check(
             return SignatureCheck {
                 status,
                 fingerprint: Some(format!("{:X}", key.fingerprint())),
+                certificate: None,
             };
         }
     }
     SignatureCheck {
         status: SignatureStatus::UnknownKey,
         fingerprint: None,
+        certificate: None,
     }
 }
 

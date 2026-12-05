@@ -1326,6 +1326,7 @@ async fn a_change_of_keys_forgets_what_they_opened_and_checked() {
         signature: Some(SignatureCheck {
             status: SignatureStatus::UnknownKey,
             fingerprint: None,
+            certificate: None,
         }),
         ..body("wombat signed")
     };

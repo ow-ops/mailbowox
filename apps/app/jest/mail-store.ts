@@ -1,10 +1,10 @@
-import type { Draft, DraftAttachment, OutgoingAttachment, PgpKey, QueuedMessage } from '@/core';
+import type { Draft, DraftAttachment, OutgoingAttachment, Key, QueuedMessage } from '@/core';
 
 // The outbox and draft attachments of the core's store, in memory, for tests of the code around them.
 let next = 1;
 const queue = new Map<number, QueuedMessage & { attachments: OutgoingAttachment[] }>();
 const drafts = new Map<string, DraftAttachment[]>();
-const keys: PgpKey[] = [];
+const keys: Key[] = [];
 
 export const store = {
   enqueue: async (account: string, { attachments, ...draft }: Draft, error: string | null) => {
@@ -28,7 +28,7 @@ export const store = {
   setDraftAttachments: jest.fn(async (slot: string, list: DraftAttachment[]) => void drafts.set(slot, list)),
   draftAttachments: async (slot: string) => drafts.get(slot) ?? [],
   publicKeys: async () => keys,
-  savePublicKeys: async (saved: PgpKey[]) => void keys.push(...saved),
+  savePublicKeys: async (saved: Key[]) => void keys.push(...saved),
   clear: () => {
     queue.clear();
     drafts.clear();

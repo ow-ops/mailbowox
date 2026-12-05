@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { core, type PgpKey } from '@/core';
+import { core, type Key } from '@/core';
 import { mailStore } from '@/mail/store';
 import { queryClient } from '@/utils/query-client';
 
 // What to give out of one of your keys.
-export const publicHalf = (key: PgpKey) =>
-  core.pgpReadPublicKeys(new TextEncoder().encode(key.armored).buffer as ArrayBuffer)[0];
+export const publicHalf = (key: Key) =>
+  core.readPublicKeys(new TextEncoder().encode(key.armored).buffer as ArrayBuffer)[0];
 
 // Correspondents' keys, which check their signatures.
 export const usePublicKeys = () =>
@@ -18,7 +18,7 @@ export async function forgetSecuredBodies() {
   void queryClient.invalidateQueries({ queryKey: ['body'] });
 }
 
-export async function savePublicKeys(keys: PgpKey[]) {
+export async function savePublicKeys(keys: Key[]) {
   await (await mailStore()).savePublicKeys(keys);
   void queryClient.invalidateQueries({ queryKey: ['pgp-keys'] });
   await forgetSecuredBodies();
@@ -31,7 +31,7 @@ export async function deletePublicKey(fingerprint: string) {
 }
 
 // Whether another key is already kept for an address these name: a key sent in a message may be anyone's.
-export async function othersKeptFor(keys: PgpKey[]) {
+export async function othersKeptFor(keys: Key[]) {
   const saved = await (await mailStore()).publicKeys();
   return saved.some(
     (other) =>

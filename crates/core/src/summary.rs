@@ -97,7 +97,7 @@ pub(crate) fn summary(items: &[MessageDataItem<'_>]) -> Option<MessageSummary> {
             MessageDataItem::Rfc822Size(n) => size = *n,
             MessageDataItem::InternalDate(date) => internal_date = date.as_ref().timestamp(),
             MessageDataItem::BodyStructure(body) | MessageDataItem::Body(body) => {
-                has_attachments = structure_has_attachments(body);
+                has_attachments = message_has_attachments(body);
             }
             MessageDataItem::BodyExt {
                 section: Some(Section::HeaderFields(..)),
@@ -224,6 +224,40 @@ fn bytes<'a>(data: &'a NString<'_>) -> &'a [u8] {
     data.0.as_ref().map_or(&[], AsRef::as_ref)
 }
 
+/// The signature and the encrypted data of a message signed or encrypted as
+/// a whole are no attachments of the sender's, and what encrypted mail
+/// carries can't be told from outside.
+fn message_has_attachments(body: &BodyStructure<'_>) -> bool {
+    match body {
+        BodyStructure::Multi {
+            bodies, subtype, ..
+        } => {
+            let subtype = subtype.as_ref();
+            if subtype.eq_ignore_ascii_case(b"encrypted") {
+                false
+            } else if subtype.eq_ignore_ascii_case(b"signed") {
+                bodies
+                    .as_ref()
+                    .first()
+                    .is_some_and(structure_has_attachments)
+            } else {
+                structure_has_attachments(body)
+            }
+        }
+        BodyStructure::Single { body: part, .. } => {
+            let encrypted = matches!(
+                &part.specific,
+                SpecificFields::Basic { r#type, subtype }
+                    if r#type.as_ref().eq_ignore_ascii_case(b"application")
+                        && [b"pkcs7-mime".as_slice(), b"x-pkcs7-mime"]
+                            .iter()
+                            .any(|name| subtype.as_ref().eq_ignore_ascii_case(name))
+            );
+            !encrypted && structure_has_attachments(body)
+        }
+    }
+}
+
 /// A part counts as an attachment when it says so, or when it is neither
 /// text nor an inline image referenced by Content-ID.
 fn structure_has_attachments(body: &BodyStructure<'_>) -> bool {
@@ -286,6 +320,11 @@ impl Flags {
 
 #[cfg(test)]
 mod tests {
+    use io_imap::types::{
+        body::{BasicFields, Body, Disposition, SinglePartExtensionData},
+        core::IString,
+    };
+
     use super::*;
 
     fn preview_of(raw: &[u8]) -> String {
@@ -324,6 +363,14 @@ mod tests {
         assert_eq!(preview_of(mime), "");
         let signed = b"Content-Type: text/plain\r\n\r\n-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA512\r\n\r\nSee you there.\r\n-----BEGIN PGP SIGNATURE-----\r\n\r\niHUEARYK\r\n";
         assert_eq!(preview_of(signed), "See you there.");
+        assert_eq!(
+            preview_of(include_bytes!("../testdata/smime/encrypted.eml")),
+            ""
+        );
+        assert_eq!(
+            preview_of(include_bytes!("../testdata/smime/signed.eml")),
+            "Signed, not sealed."
+        );
     }
 
     #[test]
@@ -341,5 +388,84 @@ mod tests {
             delivered_to(root),
             ["hello@example.com", "Alice@Example.com"]
         );
+    }
+
+    /// An `application/` part sent as an attachment, as the server describes it.
+    fn attached(subtype: &'static str) -> BodyStructure<'static> {
+        BodyStructure::Single {
+            body: Body {
+                basic: BasicFields {
+                    parameter_list: Vec::new(),
+                    id: NString(None),
+                    description: NString(None),
+                    content_transfer_encoding: IString::try_from("base64").unwrap(),
+                    size: 1,
+                },
+                specific: SpecificFields::Basic {
+                    r#type: IString::try_from("application").unwrap(),
+                    subtype: IString::try_from(subtype).unwrap(),
+                },
+            },
+            extension_data: Some(SinglePartExtensionData {
+                md5: NString(None),
+                tail: Some(Disposition {
+                    disposition: Some((IString::try_from("attachment").unwrap(), Vec::new())),
+                    tail: None,
+                }),
+            }),
+        }
+    }
+
+    fn text() -> BodyStructure<'static> {
+        BodyStructure::Single {
+            body: Body {
+                basic: BasicFields {
+                    parameter_list: Vec::new(),
+                    id: NString(None),
+                    description: NString(None),
+                    content_transfer_encoding: IString::try_from("7bit").unwrap(),
+                    size: 1,
+                },
+                specific: SpecificFields::Text {
+                    subtype: IString::try_from("plain").unwrap(),
+                    number_of_lines: 1,
+                },
+            },
+            extension_data: None,
+        }
+    }
+
+    fn multipart(
+        subtype: &'static str,
+        bodies: Vec<BodyStructure<'static>>,
+    ) -> BodyStructure<'static> {
+        BodyStructure::Multi {
+            bodies: Vec1::try_from(bodies).unwrap(),
+            subtype: IString::try_from(subtype).unwrap(),
+            extension_data: None,
+        }
+    }
+
+    #[test]
+    fn the_signature_or_encrypted_data_of_the_whole_message_is_no_attachment() {
+        assert!(!message_has_attachments(&attached("pkcs7-mime")));
+        let encrypted = multipart(
+            "encrypted",
+            vec![attached("pgp-encrypted"), attached("octet-stream")],
+        );
+        assert!(!message_has_attachments(&encrypted));
+        let signed = multipart("signed", vec![text(), attached("pkcs7-signature")]);
+        assert!(!message_has_attachments(&signed));
+        let signed_pdf = multipart(
+            "signed",
+            vec![
+                multipart("mixed", vec![text(), attached("pdf")]),
+                attached("pgp-signature"),
+            ],
+        );
+        assert!(message_has_attachments(&signed_pdf));
+        // Forwarded as a file, it is one.
+        let forwarded = multipart("mixed", vec![text(), attached("pkcs7-mime")]);
+        assert!(message_has_attachments(&forwarded));
     }
 }

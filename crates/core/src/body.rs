@@ -5,8 +5,9 @@ use mail_parser::{Message, MessageParser, MessagePart, MessageRef, PartKind};
 
 use crate::{
     error::CoreError,
-    pgp::{self, Keys},
+    pgp,
     sanitize::sanitize_html_with,
+    smime::{self, Unwrapped},
     types::{AttachmentInfo, Encryption, Keyring, MessageBody, SignatureCheck},
 };
 
@@ -18,7 +19,7 @@ pub(crate) fn message_body(
 ) -> Result<MessageBody, CoreError> {
     let message = parse(raw)?;
     let root = message.root();
-    let opened = open(&message, &Keys::new(keyring));
+    let opened = open(&message, keyring);
     let list_unsubscribe = root.headers().list_unsubscribe().map_or_default(|urls| {
         urls.mailboxes()
             .filter_map(|url| url.address().map(Into::into))
@@ -62,7 +63,13 @@ pub(crate) fn message_body(
         .html_body()
         .find(|part| matches!(part.kind(), PartKind::Html))
         .and_then(|part| part.text())
-        .map(|html| sanitize_html_with(&html, allow_remote, inline_images(shown)));
+        .map(|html| {
+            sanitize_html_with(
+                &html,
+                allow_remote && !opened.malleable,
+                inline_images(shown),
+            )
+        });
 
     let mut attachments = attachments(shown_root, html.as_ref().map(|html| &html.shown));
     if !matches!(opened.content, Content::Same) {
@@ -74,7 +81,9 @@ pub(crate) fn message_body(
     Ok(MessageBody {
         uid,
         text: shown_root.body_text(0).map(Into::into),
-        has_remote_content: html.as_ref().is_some_and(|html| html.has_remote_content),
+        // Malleable mail never loads remote content, so offering it would do nothing.
+        has_remote_content: !opened.malleable
+            && html.as_ref().is_some_and(|html| html.has_remote_content),
         blocked_remote: html.as_ref().map_or(0, |html| html.blocked_remote),
         trackers: html
             .as_ref()
@@ -90,7 +99,7 @@ pub(crate) fn message_body(
 
 pub(crate) fn attachment(raw: &[u8], index: u32, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
     let message = parse(raw)?;
-    let opened = open(&message, &Keys::new(keyring));
+    let opened = open(&message, keyring);
     let inner;
     let shown = match &opened.content {
         Content::Same => &message,
@@ -117,6 +126,23 @@ struct Opened {
     encryption: Encryption,
     signature: Option<SignatureCheck>,
     content: Content,
+    /// See `Unwrapped::Decrypted`.
+    malleable: bool,
+}
+
+impl Opened {
+    const PLAIN: Self = Self {
+        encryption: Encryption::None,
+        signature: None,
+        content: Content::Same,
+        malleable: false,
+    };
+    const UNDECRYPTABLE: Self = Self {
+        encryption: Encryption::Undecryptable,
+        signature: None,
+        content: Content::Unreadable,
+        malleable: false,
+    };
 }
 
 enum Content {
@@ -127,10 +153,19 @@ enum Content {
     Unreadable,
 }
 
-/// PGP/MIME (RFC 3156), or the inline OpenPGP older clients put in a plain
-/// text message. Only the message as a whole counts, so an encrypted or
-/// signed part next to readable ones changes nothing.
-fn open(message: &Message<'_>, keys: &Keys) -> Opened {
+struct Keys {
+    pgp: pgp::Keys,
+    smime: smime::Keys,
+}
+
+/// PGP/MIME (RFC 3156), S/MIME (RFC 8551), or the inline OpenPGP older
+/// clients put in a plain text message. Only the message as a whole counts,
+/// so an encrypted or signed part next to readable ones changes nothing.
+fn open(message: &Message<'_>, keyring: &Keyring) -> Opened {
+    let keys = Keys {
+        pgp: pgp::Keys::new(keyring),
+        smime: smime::Keys::new(keyring),
+    };
     let root = message.root();
     let sender = root
         .headers()
@@ -142,105 +177,156 @@ fn open(message: &Message<'_>, keys: &Keys) -> Opened {
         })
         .unwrap_or_default();
     let part = root.root_part();
-    let plain = Opened {
-        encryption: Encryption::None,
-        signature: None,
-        content: Content::Same,
+    let Some((ctype, subtype)) = media_type(&part) else {
+        return Opened::PLAIN;
     };
-    let Some(content_type) = part.content_type() else {
-        return plain;
-    };
-    let protocol = content_type.attribute("protocol").unwrap_or_default();
-    match (
-        content_type.ctype().to_ascii_lowercase().as_str(),
-        content_type
-            .subtype()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .as_str(),
-    ) {
+    let protocol = part
+        .content_type()
+        .and_then(|content_type| content_type.attribute("protocol"))
+        .unwrap_or_default();
+    match (ctype.as_str(), subtype.as_str()) {
         ("multipart", "encrypted")
             if protocol.eq_ignore_ascii_case("application/pgp-encrypted") =>
         {
             let decrypted = part
                 .children()
                 .nth(1)
-                .and_then(|data| pgp::decrypt(&data.decoded(), keys, &sender));
+                .and_then(|data| pgp::decrypt(&data.decoded(), &keys.pgp, &sender));
             let Some((entity, signature)) = decrypted else {
-                return Opened {
-                    encryption: Encryption::Undecryptable,
-                    signature: None,
-                    content: Content::Unreadable,
-                };
+                return Opened::UNDECRYPTABLE;
             };
-            // Signed as a MIME part of its own before it was encrypted.
-            let signed = parse(&entity)
-                .ok()
-                .and_then(|inner| signed(inner.root().root_part(), keys, &sender));
-            let (entity, signature) = match signed {
-                Some((part, check)) => (part, signature.or(Some(check))),
-                None => (entity, signature),
-            };
+            let (entity, signature) = signed_inside(entity, signature, &keys, &sender);
             Opened {
                 encryption: Encryption::Decrypted,
                 signature,
                 content: Content::Inner(entity),
+                malleable: false,
             }
         }
         ("multipart", "signed") => {
-            signed(part, keys, &sender).map_or(plain, |(entity, check)| Opened {
+            signed(part, &keys, &sender).map_or(Opened::PLAIN, |(entity, check)| Opened {
                 encryption: Encryption::None,
                 signature: Some(check),
                 content: Content::Inner(entity),
+                malleable: false,
             })
         }
+        ("application", "pkcs7-mime" | "x-pkcs7-mime") => pkcs7(&part.decoded(), &keys, &sender),
         ("text", "plain") => {
             let text = part.text().unwrap_or_default();
             if text.contains("-----BEGIN PGP MESSAGE-----") {
-                match pgp::decrypt(text.as_bytes(), keys, &sender) {
-                    Some((plaintext, signature)) => Opened {
+                pgp::decrypt(text.as_bytes(), &keys.pgp, &sender).map_or(
+                    Opened::UNDECRYPTABLE,
+                    |(plaintext, signature)| Opened {
                         encryption: Encryption::Decrypted,
                         signature,
                         content: Content::Inner(text_entity(&String::from_utf8_lossy(&plaintext))),
+                        malleable: false,
                     },
-                    None => Opened {
-                        encryption: Encryption::Undecryptable,
-                        signature: None,
-                        content: Content::Unreadable,
-                    },
-                }
+                )
             } else if text.contains("-----BEGIN PGP SIGNED MESSAGE-----") {
-                pgp::verify_cleartext(&text, keys, &sender).map_or(plain, |(text, check)| Opened {
-                    encryption: Encryption::None,
-                    signature: Some(check),
-                    content: Content::Inner(text_entity(&text)),
-                })
+                pgp::verify_cleartext(&text, &keys.pgp, &sender).map_or(
+                    Opened::PLAIN,
+                    |(text, check)| Opened {
+                        encryption: Encryption::None,
+                        signature: Some(check),
+                        content: Content::Inner(text_entity(&text)),
+                        malleable: false,
+                    },
+                )
             } else {
-                plain
+                Opened::PLAIN
             }
         }
-        _ => plain,
+        _ => Opened::PLAIN,
     }
 }
 
-/// The signed part of a `multipart/signed` OpenPGP part, as it stands
-/// between the boundaries, and the check of its signature.
+/// An `application/pkcs7-mime` message.
+fn pkcs7(data: &[u8], keys: &Keys, sender: &str) -> Opened {
+    match smime::unwrap(data, &keys.smime, sender) {
+        None => Opened::PLAIN,
+        Some(Unwrapped::Undecryptable) => Opened::UNDECRYPTABLE,
+        Some(Unwrapped::Signed { entity, check }) => Opened {
+            encryption: Encryption::None,
+            signature: Some(check),
+            content: Content::Inner(entity),
+            malleable: false,
+        },
+        Some(Unwrapped::Decrypted { entity, malleable }) => {
+            let (entity, signature) = signed_inside(entity, None, keys, sender);
+            Opened {
+                encryption: Encryption::Decrypted,
+                signature,
+                content: Content::Inner(entity),
+                malleable,
+            }
+        }
+    }
+}
+
+/// A decrypted entity signed as a MIME entity of its own before it was
+/// encrypted: the part it signed, and the check of its signature unless the
+/// encryption carried one.
+fn signed_inside(
+    entity: Vec<u8>,
+    signature: Option<SignatureCheck>,
+    keys: &Keys,
+    sender: &str,
+) -> (Vec<u8>, Option<SignatureCheck>) {
+    let found = parse(&entity).ok().and_then(|inner| {
+        let part = inner.root().root_part();
+        match media_type(&part) {
+            Some((ctype, subtype))
+                if ctype == "application"
+                    && matches!(subtype.as_str(), "pkcs7-mime" | "x-pkcs7-mime") =>
+            {
+                match smime::unwrap(&part.decoded(), &keys.smime, sender) {
+                    Some(Unwrapped::Signed { entity, check }) => Some((entity, check)),
+                    _ => None,
+                }
+            }
+            _ => signed(part, keys, sender),
+        }
+    });
+    match found {
+        Some((part, check)) => (part, signature.or(Some(check))),
+        None => (entity, signature),
+    }
+}
+
+/// The signed part of a `multipart/signed` part, OpenPGP or S/MIME, as it
+/// stands between the boundaries, and the check of its signature.
 fn signed(part: MessagePart<'_>, keys: &Keys, sender: &str) -> Option<(Vec<u8>, SignatureCheck)> {
     let content_type = part.content_type()?;
     let signed = content_type.ctype().eq_ignore_ascii_case("multipart")
-        && content_type.subtype()?.eq_ignore_ascii_case("signed")
-        && content_type
-            .attribute("protocol")?
-            .eq_ignore_ascii_case("application/pgp-signature");
+        && content_type.subtype()?.eq_ignore_ascii_case("signed");
     if !signed {
         return None;
     }
+    let protocol = content_type.attribute("protocol")?.to_ascii_lowercase();
     let mut children = part.children();
     let content = children.next()?.raw();
     let signature = children.next()?.decoded();
+    let check = match protocol.as_str() {
+        "application/pgp-signature" => pgp::verify_detached(content, &signature, &keys.pgp, sender),
+        "application/pkcs7-signature" | "application/x-pkcs7-signature" => {
+            smime::verify_detached(content, &signature, &keys.smime, sender)
+        }
+        _ => return None,
+    };
+    Some((content.to_vec(), check))
+}
+
+/// The part's type and subtype, lower-cased.
+fn media_type(part: &MessagePart<'_>) -> Option<(String, String)> {
+    let content_type = part.content_type()?;
     Some((
-        content.to_vec(),
-        pgp::verify_detached(content, &signature, keys, sender),
+        content_type.ctype().to_ascii_lowercase(),
+        content_type
+            .subtype()
+            .unwrap_or_default()
+            .to_ascii_lowercase(),
     ))
 }
 
@@ -499,6 +585,7 @@ mod tests {
             SignatureCheck {
                 status,
                 fingerprint: Some(ALICE_FINGERPRINT.to_owned()),
+                certificate: None,
             }
         }
 
@@ -528,7 +615,8 @@ mod tests {
                 unknown.signature,
                 Some(SignatureCheck {
                     status: SignatureStatus::UnknownKey,
-                    fingerprint: None
+                    fingerprint: None,
+                    certificate: None
                 })
             );
         }
@@ -606,6 +694,106 @@ mod tests {
                 Some(signed_by_alice(SignatureStatus::Valid))
             );
             assert_eq!(body.text.as_deref().map(str::trim), Some("See you there."));
+        }
+    }
+
+    mod smime {
+        use super::message_body;
+        use crate::{
+            smime::import_secret,
+            types::{Encryption, Keyring, SignatureStatus},
+        };
+
+        const ADA: &str = include_str!("../testdata/smime/ada.pem");
+
+        fn bob() -> Keyring {
+            let keys = import_secret(include_bytes!("../testdata/smime/bob.p12"), "bob-password")
+                .expect("the password opens it");
+            Keyring {
+                secret: keys.into_iter().map(|key| key.armored).collect(),
+                public: vec![ADA.to_owned()],
+            }
+        }
+
+        #[test]
+        fn mail_encrypted_with_cbc_opens_but_never_loads_remote_content() {
+            let raw = include_bytes!("../testdata/smime/encrypted.eml");
+            let body = message_body(1, raw, true, &bob()).expect("a body");
+            assert_eq!(body.encryption, Encryption::Decrypted);
+            let html = body.html.expect("html");
+            assert!(html.contains("Sealed."), "{html}");
+            assert!(!html.contains("tracker.example"), "{html}");
+            assert!(!body.has_remote_content);
+            assert_eq!(body.attachments, []);
+
+            let locked = message_body(1, raw, true, &Keyring::default()).expect("a body");
+            assert_eq!(locked.encryption, Encryption::Undecryptable);
+            assert_eq!((locked.html, locked.text), (None, None));
+        }
+
+        #[test]
+        fn mail_signed_then_encrypted_with_gcm_shows_its_signature() {
+            let raw = include_bytes!("../testdata/smime/encrypted-signed.eml");
+            let body = message_body(1, raw, true, &bob()).expect("a body");
+            assert_eq!(body.encryption, Encryption::Decrypted);
+            let signature = body.signature.expect("a signature");
+            assert_eq!(signature.status, SignatureStatus::Valid);
+            assert_eq!(signature.certificate.as_deref(), Some(ADA));
+            // Authenticated encryption can't be altered: what it loads is the sender's.
+            assert!(body.html.expect("html").contains("tracker.example"));
+
+            let triple_des = include_bytes!("../testdata/smime/encrypted-3des.eml");
+            let body = message_body(1, triple_des, false, &bob()).expect("a body");
+            assert_eq!(
+                body.text.as_deref().map(str::trim),
+                Some("Signed, not sealed.")
+            );
+        }
+
+        #[test]
+        fn a_signature_holds_once_its_certificate_is_trusted_and_breaks_with_the_content() {
+            let detached = include_str!("../testdata/smime/signed.eml");
+            let opaque = include_str!("../testdata/smime/opaque-signed.eml");
+            for raw in [detached, opaque] {
+                let body =
+                    message_body(1, raw.as_bytes(), false, &Keyring::default()).expect("a body");
+                assert_eq!(
+                    body.text.as_deref().map(str::trim),
+                    Some("Signed, not sealed.")
+                );
+                let signature = body.signature.expect("a signature");
+                assert_eq!(signature.status, SignatureStatus::Untrusted);
+                let accepted = Keyring {
+                    secret: Vec::new(),
+                    public: signature.certificate.into_iter().collect(),
+                };
+                let status = |raw: &str| {
+                    message_body(1, raw.as_bytes(), false, &accepted)
+                        .expect("a body")
+                        .signature
+                        .map(|signature| signature.status)
+                };
+                assert_eq!(status(raw), Some(SignatureStatus::Valid));
+                let forged =
+                    raw.replace("From: Ada <ada@example.org>", "From: <mallory@example.org>");
+                assert_eq!(status(&forged), Some(SignatureStatus::OtherSigner));
+            }
+            let changed = detached.replace("not sealed", "not sealer");
+            let body = message_body(1, changed.as_bytes(), false, &bob()).expect("a body");
+            assert_eq!(
+                body.signature.map(|signature| signature.status),
+                Some(SignatureStatus::Invalid)
+            );
+        }
+
+        #[test]
+        fn a_signature_over_sha1_does_not_hold() {
+            let raw = include_bytes!("../testdata/smime/sha1-signed.eml");
+            let body = message_body(1, raw, false, &bob()).expect("a body");
+            assert_eq!(
+                body.signature.map(|signature| signature.status),
+                Some(SignatureStatus::Invalid)
+            );
         }
     }
 }
