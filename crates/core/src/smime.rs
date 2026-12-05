@@ -1,36 +1,40 @@
-//! S/MIME (RFC 8551): the account's certificates, and the mail they open and
-//! the signatures they check.
+//! S/MIME (RFC 8551): the account's certificates, the mail they open and
+//! send, and the signatures they check and make.
 
-use std::{borrow::Cow, sync::OnceLock};
+use std::{borrow::Cow, error::Error, sync::OnceLock, time::Duration};
 
 use aes_gcm::{
     AesGcm, KeyInit,
     aead::{Aead, AeadCore, Payload, consts::U12, generic_array::GenericArray},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use cbc::cipher::{BlockCipher, BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use cbc::cipher::{BlockCipher, BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use cms::{
     authenveloped_data::AuthEnvelopedData,
     cert::{
         CertificateChoices, IssuerAndSerialNumber,
         x509::{
             Certificate,
-            ext::pkix::{SubjectAltName, SubjectKeyIdentifier, name::GeneralName},
+            attr::Attribute,
+            ext::pkix::{KeyUsage, SubjectAltName, SubjectKeyIdentifier, name::GeneralName},
             spki::AlgorithmIdentifierOwned,
             time::Time,
         },
     },
     content_info::{CmsVersion, ContentInfo},
-    enveloped_data::{EnvelopedData, RecipientIdentifier, RecipientInfo, RecipientInfos},
+    enveloped_data::{
+        EncryptedContentInfo, EnvelopedData, KeyTransRecipientInfo, RecipientIdentifier,
+        RecipientInfo, RecipientInfos,
+    },
     revocation::RevocationInfoChoices,
     signed_data::{
-        CertificateSet, DigestAlgorithmIdentifiers, SignedAttributes, SignerIdentifier, SignerInfo,
-        SignerInfos,
+        CertificateSet, DigestAlgorithmIdentifiers, EncapsulatedContentInfo, SignedAttributes,
+        SignedData, SignerIdentifier, SignerInfo, SignerInfos,
     },
 };
 use der::{
-    Any, Decode, DecodeOwned, Encode, EncodingRules, Sequence,
-    asn1::{ObjectIdentifier, OctetString},
+    Any, Decode, DecodeOwned, Encode, EncodeValue, EncodingRules, Sequence, Tagged,
+    asn1::{ObjectIdentifier, OctetString, SetOfVec, UtcTime},
     oid::db::{
         rfc5911::{
             DES_EDE_3_CBC, ID_AES_128_CBC, ID_AES_128_GCM, ID_AES_192_CBC, ID_AES_256_CBC,
@@ -42,8 +46,9 @@ use der::{
         },
     },
 };
+use rand::{RngCore, rngs::OsRng};
 use rsa::{
-    Oaep, Pkcs1v15Encrypt, RsaPrivateKey, RsaPublicKey,
+    Oaep, Pkcs1v15Encrypt, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
     pkcs1::DecodeRsaPrivateKey,
     pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey},
 };
@@ -52,7 +57,7 @@ use rustls::pki_types::{
     pem::{PemObject, SectionKind},
 };
 use sha2::{Digest, Sha256, Sha384, Sha512, digest::DynDigest};
-use webpki::{EndEntityCert, KeyUsage, ring as algorithms};
+use webpki::{EndEntityCert, ring as algorithms};
 
 use crate::{
     error::CoreError,
@@ -118,6 +123,8 @@ pub(crate) struct Keys {
 struct Identity {
     key: RsaPrivateKey,
     certificate: Certificate,
+    /// The authorities' certificates, which signed mail carries.
+    chain: Vec<Certificate>,
 }
 
 impl Keys {
@@ -131,10 +138,15 @@ impl Keys {
             .secret
             .iter()
             .filter_map(|text| {
-                let (key, certificates) = identity(text.as_bytes()).ok()?;
+                let (key, mut chain) = identity(text.as_bytes()).ok()?;
+                if chain.is_empty() {
+                    return None;
+                }
+                let certificate = chain.remove(0);
                 Some(Identity {
                     key,
-                    certificate: certificates.into_iter().next()?,
+                    certificate,
+                    chain,
                 })
             })
             .collect();
@@ -153,6 +165,50 @@ impl Keys {
             accepted,
             anchors,
         }
+    }
+
+    pub(crate) fn has_own(&self) -> bool {
+        self.signer("").is_some()
+    }
+
+    /// An identity valid now, the one naming `from` when there is.
+    fn signer(&self, from: &str) -> Option<&Identity> {
+        let now = now();
+        let mut valid = self
+            .identities
+            .iter()
+            .filter(|identity| valid_at(&identity.certificate, now));
+        let first = valid.clone().next();
+        valid
+            .find(|identity| {
+                emails(&identity.certificate)
+                    .iter()
+                    .any(|email| email.eq_ignore_ascii_case(from))
+            })
+            .or(first)
+    }
+
+    /// Every accepted certificate of each address that mail can be encrypted
+    /// to now: whichever the recipient still holds the key of opens it.
+    pub(crate) fn recipients<'e>(
+        &self,
+        addresses: impl IntoIterator<Item = &'e str>,
+    ) -> Result<Vec<&Certificate>, CoreError> {
+        let now = now();
+        let mut found = Vec::new();
+        for address in addresses {
+            let address = address.to_lowercase();
+            let before = found.len();
+            found.extend(self.accepted.iter().filter(|certificate| {
+                takes_mail(certificate, now) && emails(certificate).contains(&address)
+            }));
+            if found.len() == before {
+                return Err(CoreError::invalid(format!(
+                    "no S/MIME certificate for {address}"
+                )));
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -361,14 +417,18 @@ fn sections(data: &[u8], kind: SectionKind) -> impl Iterator<Item = Vec<u8>> + '
 }
 
 fn pem(label: &str, der: &[u8]) -> String {
-    let encoded = STANDARD.encode(der);
-    let lines = encoded
+    let lines = base64_lines(der, 64, "\n");
+    format!("-----BEGIN {label}-----\n{lines}\n-----END {label}-----\n")
+}
+
+fn base64_lines(data: &[u8], width: usize, end: &str) -> String {
+    STANDARD
+        .encode(data)
         .as_bytes()
-        .chunks(64)
+        .chunks(width)
         .map(String::from_utf8_lossy)
         .collect::<Vec<_>>()
-        .join("\n");
-    format!("-----BEGIN {label}-----\n{lines}\n-----END {label}-----\n")
+        .join(end)
 }
 
 fn content_info(data: &[u8]) -> Option<ContentInfo> {
@@ -612,8 +672,8 @@ const fn unidentified(status: SignatureStatus) -> SignatureCheck {
 }
 
 /// The signer's certificate is the one the message carries, or one already
-/// accepted. It is trusted when it is accepted, or when it chains to an
-/// authority for mail at the time it says it signed.
+/// accepted. It is trusted when, at the time it says it signed, it is
+/// accepted and valid, or it chains to an authority for mail.
 fn check(data: &Signed, content: &[u8], keys: &Keys, sender: &str) -> SignatureCheck {
     let embedded = embedded(data);
     let signer = data.signer_infos.0.iter().next();
@@ -634,9 +694,11 @@ fn check(data: &Signed, content: &[u8], keys: &Keys, sender: &str) -> SignatureC
         return unidentified(SignatureStatus::Invalid);
     };
     let content_type = &data.encap_content_info.econtent_type;
+    let at = signed_at(signer);
+    let accepted = keys.accepted.contains(certificate) && valid_at(certificate, at);
     let status = if !holds(signer, content_type, content, &der) {
         SignatureStatus::Invalid
-    } else if !keys.accepted.contains(certificate) && !chains(&der, &embedded, signer, keys) {
+    } else if !accepted && !chains(&der, &embedded, at, keys) {
         SignatureStatus::Untrusted
     } else if !emails(certificate).iter().any(|email| email == sender) {
         SignatureStatus::OtherSigner
@@ -726,7 +788,7 @@ fn attribute<T: DecodeOwned>(attributes: &SignedAttributes, oid: ObjectIdentifie
     T::from_der(&value.to_der().ok()?).ok()
 }
 
-fn chains(der: &[u8], embedded: &[&Certificate], signer: &SignerInfo, keys: &Keys) -> bool {
+fn chains(der: &[u8], embedded: &[&Certificate], at: Duration, keys: &Keys) -> bool {
     let der = CertificateDer::from(der);
     let Ok(certificate) = EndEntityCert::try_from(&der) else {
         return false;
@@ -736,26 +798,217 @@ fn chains(der: &[u8], embedded: &[&Certificate], signer: &SignerInfo, keys: &Key
         .filter_map(|certificate| certificate.to_der().ok())
         .map(CertificateDer::from)
         .collect();
-    let now = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let signed_at = signer
-        .signed_attrs
-        .as_ref()
-        .and_then(|attributes| attribute::<Time>(attributes, ID_SIGNING_TIME))
-        .map(Time::to_unix_duration)
-        .filter(|at| *at <= now);
     certificate
         .verify_for_usage(
             webpki::ALL_VERIFICATION_ALGS,
             &keys.anchors,
             &intermediates,
-            UnixTime::since_unix_epoch(signed_at.unwrap_or(now)),
-            KeyUsage::required_if_present(EMAIL_PROTECTION),
+            UnixTime::since_unix_epoch(at),
+            webpki::KeyUsage::required_if_present(EMAIL_PROTECTION),
             None,
             None,
         )
         .is_ok()
+}
+
+/// The time the signer says it signed, unless that is to come.
+fn signed_at(signer: &SignerInfo) -> Duration {
+    let now = now();
+    signer
+        .signed_attrs
+        .as_ref()
+        .and_then(|attributes| attribute::<Time>(attributes, ID_SIGNING_TIME))
+        .map(Time::to_unix_duration)
+        .filter(|at| *at <= now)
+        .unwrap_or(now)
+}
+
+fn now() -> Duration {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+/// Valid at `at`, with an RSA key that its usages, when it lists them, allow
+/// to encrypt with: a certificate for signing only can't open mail.
+fn takes_mail(certificate: &Certificate, at: Duration) -> bool {
+    let encipherment = certificate
+        .tbs_certificate()
+        .get_extension::<KeyUsage>()
+        .ok()
+        .flatten()
+        .is_none_or(|(_, usage)| usage.key_encipherment());
+    encipherment && valid_at(certificate, at) && public_key(certificate).is_some()
+}
+
+fn valid_at(certificate: &Certificate, at: Duration) -> bool {
+    let validity = certificate.tbs_certificate().validity();
+    validity.not_before.to_unix_duration() <= at && at <= validity.not_after.to_unix_duration()
+}
+
+/// `content`, a MIME entity, as RFC 8551 `multipart/signed` by the account's
+/// certificate for `from`. Written by hand: the content must stay the bytes
+/// signed.
+pub(crate) fn sign(content: &[u8], keys: &Keys, from: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    let identity = keys
+        .signer(from)
+        .ok_or("the sender has no valid S/MIME certificate")?;
+    let signature = signature(content, identity)?;
+    let boundary = uuid::Uuid::new_v4().simple();
+    let lines = base64_lines(&signature, 76, "\r\n");
+    Ok([
+        format!(
+            "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; \
+             micalg=sha-256; boundary=\"{boundary}\"\r\n\r\n--{boundary}\r\n"
+        )
+        .as_bytes(),
+        content,
+        format!(
+            "\r\n--{boundary}\r\nContent-Type: application/pkcs7-signature; name=smime.p7s\r\n\
+             Content-Transfer-Encoding: base64\r\n\
+             Content-Disposition: attachment; filename=smime.p7s\r\n\r\n\
+             {lines}\r\n--{boundary}--\r\n"
+        )
+        .as_bytes(),
+    ]
+    .concat())
+}
+
+/// The detached `SignedData`, with the signing time and the account's
+/// certificate and authorities.
+fn signature(content: &[u8], identity: &Identity) -> Result<Vec<u8>, Box<dyn Error>> {
+    let attributes: SignedAttributes = SetOfVec::try_from(vec![
+        signed_attribute(ID_CONTENT_TYPE, &ID_DATA)?,
+        signed_attribute(
+            ID_MESSAGE_DIGEST,
+            &OctetString::new(Sha256::digest(content).to_vec())?,
+        )?,
+        signed_attribute(
+            ID_SIGNING_TIME,
+            &Time::UtcTime(UtcTime::from_unix_duration(now())?),
+        )?,
+    ])?;
+    let signature = identity.key.sign(
+        Pkcs1v15Sign::new::<Sha256>(),
+        &Sha256::digest(attributes.to_der()?),
+    )?;
+    let sha256 = AlgorithmIdentifierOwned {
+        oid: ID_SHA_256,
+        parameters: None,
+    };
+    let signer = SignerInfo {
+        version: CmsVersion::V1,
+        sid: SignerIdentifier::IssuerAndSerialNumber(issuer_and_serial(&identity.certificate)),
+        digest_alg: sha256.clone(),
+        signed_attrs: Some(attributes),
+        signature_algorithm: rsa_encryption(),
+        signature: OctetString::new(signature)?,
+        unsigned_attrs: None,
+    };
+    let data = SignedData {
+        version: CmsVersion::V1,
+        digest_algorithms: SetOfVec::try_from(vec![sha256])?,
+        encap_content_info: EncapsulatedContentInfo {
+            econtent_type: ID_DATA,
+            econtent: None,
+        },
+        certificates: Some(CertificateSet::try_from(
+            std::iter::once(&identity.certificate)
+                .chain(&identity.chain)
+                .cloned()
+                .map(CertificateChoices::Certificate)
+                .collect::<Vec<_>>(),
+        )?),
+        crls: None,
+        signer_infos: SignerInfos::try_from(vec![signer])?,
+    };
+    Ok(ContentInfo {
+        content_type: ID_SIGNED_DATA,
+        content: Any::encode_from(&data)?,
+    }
+    .to_der()?)
+}
+
+fn signed_attribute(
+    oid: ObjectIdentifier,
+    value: &(impl EncodeValue + Tagged),
+) -> der::Result<Attribute> {
+    Ok(Attribute {
+        oid,
+        values: SetOfVec::try_from(vec![Any::encode_from(value)?])?,
+    })
+}
+
+fn issuer_and_serial(certificate: &Certificate) -> IssuerAndSerialNumber {
+    let tbs = certificate.tbs_certificate();
+    IssuerAndSerialNumber {
+        issuer: tbs.issuer().clone(),
+        serial_number: tbs.serial_number().clone(),
+    }
+}
+
+fn rsa_encryption() -> AlgorithmIdentifierOwned {
+    AlgorithmIdentifierOwned {
+        oid: RSA_ENCRYPTION,
+        parameters: Some(Any::null()),
+    }
+}
+
+/// `EnvelopedData` of `content` for `recipients` and the account's own
+/// certificates, so its Sent copy opens too: AES-256-CBC, its key encrypted
+/// with RSA PKCS #1 v1.5, as Thunderbird and Outlook send it.
+pub(crate) fn encrypt(
+    content: &[u8],
+    recipients: &[&Certificate],
+    keys: &Keys,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let (mut key, mut iv) = ([0; 32], [0; 16]);
+    OsRng.fill_bytes(&mut key);
+    OsRng.fill_bytes(&mut iv);
+    let ciphertext = cbc::Encryptor::<aes::Aes256>::new_from_slices(&key, &iv)?
+        .encrypt_padded_vec_mut::<Pkcs7>(content);
+    // A certificate named twice, such as the sender's when they wrote to themselves, is encrypted to once.
+    let mut to: Vec<&Certificate> = Vec::new();
+    for certificate in recipients
+        .iter()
+        .copied()
+        .chain(keys.identities.iter().map(|identity| &identity.certificate))
+    {
+        if !to.contains(&certificate) {
+            to.push(certificate);
+        }
+    }
+    let infos = to
+        .into_iter()
+        .map(|certificate| {
+            let public = public_key(certificate).ok_or("only RSA certificates are supported")?;
+            Ok(RecipientInfo::Ktri(KeyTransRecipientInfo {
+                version: CmsVersion::V0,
+                rid: RecipientIdentifier::IssuerAndSerialNumber(issuer_and_serial(certificate)),
+                key_enc_alg: rsa_encryption(),
+                enc_key: OctetString::new(public.encrypt(&mut OsRng, Pkcs1v15Encrypt, &key)?)?,
+            }))
+        })
+        .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+    let data = EnvelopedData {
+        version: CmsVersion::V0,
+        originator_info: None,
+        recip_infos: RecipientInfos::try_from(infos)?,
+        encrypted_content: EncryptedContentInfo {
+            content_type: ID_DATA,
+            content_enc_alg: AlgorithmIdentifierOwned {
+                oid: ID_AES_256_CBC,
+                parameters: Some(Any::encode_from(&OctetString::new(iv)?)?),
+            },
+            encrypted_content: Some(OctetString::new(ciphertext)?),
+        },
+        unprotected_attrs: None,
+    };
+    Ok(ContentInfo {
+        content_type: ID_ENVELOPED_DATA,
+        content: Any::encode_from(&data)?,
+    }
+    .to_der()?)
 }
 
 #[cfg(test)]
@@ -765,7 +1018,7 @@ mod tests {
     use mail_parser::MessageParser;
     use rustls::pki_types::CertificateDer;
 
-    use super::{Keys, import_secret, read_certificates, recognizes, verify_detached};
+    use super::{Keys, import_secret, read_certificates, recognizes, sign, verify_detached};
     use crate::{
         error::CoreError,
         types::{Keyring, SignatureStatus},
@@ -833,10 +1086,43 @@ mod tests {
     }
 
     #[test]
-    fn a_certificate_the_user_accepted_is_trusted_as_it_is() {
+    fn a_certificate_the_user_accepted_is_trusted_as_it_is_while_valid() {
         let raw = include_bytes!("../testdata/smime/self-signed.eml");
-        let keys = keys(&[include_bytes!("../testdata/smime/mallory.pem")]);
-        assert_eq!(status(raw, &keys), SignatureStatus::Valid);
+        let accepted = keys(&[include_bytes!("../testdata/smime/mallory.pem")]);
+        assert_eq!(status(raw, &accepted), SignatureStatus::Valid);
+        let raw = include_bytes!("../testdata/smime/expired-signed.eml");
+        let accepted = keys(&[include_bytes!("../testdata/smime/expired.pem")]);
+        assert_eq!(status(raw, &accepted), SignatureStatus::Untrusted);
+    }
+
+    #[test]
+    fn mail_is_signed_with_a_certificate_valid_now_with_what_its_authority_needs() {
+        let identities = |secret: &[&str]| {
+            Keys::new(&Keyring {
+                secret: secret.iter().map(|&text| text.to_owned()).collect(),
+                public: Vec::new(),
+            })
+        };
+        let expired = include_str!("../testdata/smime/expired-identity.pem");
+        let ada = identities(&[expired, include_str!("../testdata/smime/ada-identity.pem")]);
+        let content = b"Content-Type: text/plain\r\n\r\nSigned here.\r\n";
+        let signed = sign(content, &ada, "ada@example.org").expect("signed");
+        assert_eq!(status(&signed, &keys(&[])), SignatureStatus::Valid);
+        let text = String::from_utf8(signed).expect("text");
+        let changed = text.replace("Signed here.", "Signed there");
+        assert_eq!(
+            status(changed.as_bytes(), &keys(&[])),
+            SignatureStatus::Invalid
+        );
+        assert!(!identities(&[expired]).has_own());
+    }
+
+    #[test]
+    fn mail_is_encrypted_only_to_certificates_that_can_open_it() {
+        let ada = |certificate: &[u8]| keys(&[certificate]).recipients(["ada@example.org"]).is_ok();
+        assert!(ada(include_bytes!("../testdata/smime/ada.pem")));
+        assert!(!ada(include_bytes!("../testdata/smime/signing.pem")));
+        assert!(!ada(include_bytes!("../testdata/smime/expired.pem")));
     }
 
     #[test]

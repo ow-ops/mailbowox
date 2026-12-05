@@ -270,6 +270,7 @@ export const core = explainErrors<Core>({
   connect: async (config) => wrap(await native.MailSession.connect(toConfig(config))),
   sendMessage: (config, draft, keyring) => native.sendMessage(toConfig(config), draft, keyring),
   buildMessage: async (draft, keyring) => native.buildMessage(draft, keyring),
+  encryptionLacking: (keyring, addresses) => native.encryptionLacking(keyring, addresses),
   configureRelay: (url, token) => native.configureRelay(url, token),
   htmlToText: (html) => native.htmlToText(html),
   mailboxDisplayName: (name) => native.mailboxDisplayName(name),

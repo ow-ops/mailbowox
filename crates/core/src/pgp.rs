@@ -49,6 +49,10 @@ impl Keys {
         }
     }
 
+    pub(crate) const fn has_own(&self) -> bool {
+        !self.secret.is_empty()
+    }
+
     /// Others' keys, then the account's own, which sign what it sent and
     /// open what it sends itself.
     fn known(&self) -> impl Iterator<Item = &SignedPublicKey> {

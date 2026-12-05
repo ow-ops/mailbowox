@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes the S/MIME fixtures: a test authority, Bob's identity, and mail Ada sent him. Needs OpenSSL 3.4 or later.
+# Writes the S/MIME fixtures: a test authority, Bob's, Carol's and Ada's identities, and mail Ada sent Bob. Needs OpenSSL 3.4 or later.
 # Every run makes new keys, so the fixtures change together.
 set -eu
 out=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +20,11 @@ basicConstraints=critical,CA:true,pathlen:0
 keyUsage=critical,keyCertSign,cRLSign
 subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
+[signing]
+basicConstraints=critical,CA:false
+keyUsage=critical,digitalSignature
+extendedKeyUsage=emailProtection
+subjectAltName=email:${ENV::EMAIL}
 [server]
 basicConstraints=critical,CA:false
 keyUsage=critical,digitalSignature,keyEncipherment
@@ -38,11 +43,14 @@ leaf() {
 }
 leaf Sub "" sub
 leaf Bob bob@example.org leaf
+leaf Carol carol@example.org leaf
 # Through an intermediate authority, which her mail carries.
 ISSUER=Sub leaf Ada ada@example.org leaf
 cat ca.pem Sub.pem >chain.pem
 leaf Server ada@example.org server
 leaf Expired ada@example.org leaf -not_before 20200101000000Z -not_after 20210101000000Z
+# For signing only: mail can't be encrypted to it.
+leaf Signing ada@example.org signing
 openssl req -x509 -new -newkey rsa:2048 -nodes -keyout Mallory.key -out Mallory.pem -days 36500 -subj "/CN=Ada" \
   -addext "subjectAltName=email:ada@example.org" -addext "extendedKeyUsage=emailProtection"
 
@@ -50,8 +58,13 @@ openssl pkcs12 -export -inkey Bob.key -in Bob.pem -certfile ca.pem -name Bob -pa
 openssl pkcs12 -export -inkey Bob.key -in Bob.pem -certfile ca.pem -name Bob -passout pass:bob-password \
   -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -out "$out/bob-legacy.p12"
 cat Bob.key Bob.pem ca.pem >"$out/bob.pem"
+cat Carol.key Carol.pem >"$out/carol.pem"
 cp ca.pem "$out/ca.pem"
 cp Ada.pem "$out/ada.pem"
+cat Ada.key Ada.pem Sub.pem >"$out/ada-identity.pem"
+cp Expired.pem "$out/expired.pem"
+cat Expired.key Expired.pem >"$out/expired-identity.pem"
+cp Signing.pem "$out/signing.pem"
 cp Mallory.pem "$out/mallory.pem"
 
 headers() {

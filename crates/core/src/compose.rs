@@ -6,8 +6,8 @@ use mail_builder::{
 
 use crate::{
     error::CoreError,
-    pgp::{self, Keys},
-    types::{Address, Draft},
+    pgp, smime,
+    types::{Address, Draft, Keyring},
 };
 
 /// A copy for the server to deliver, and the addresses it goes to.
@@ -24,24 +24,24 @@ pub(crate) struct Outgoing {
 
 /// The message as one copy, the Bcc list included: a draft, or plain mail to
 /// send. An encrypted one opens with the sender's keys only.
-pub(crate) fn build(draft: &Draft, keys: &Keys) -> Result<Vec<u8>, CoreError> {
+pub(crate) fn build(draft: &Draft, keyring: &Keyring) -> Result<Vec<u8>, CoreError> {
     let message_id = message_id(draft)?;
     if !draft.encrypt {
         return write(with_body(headers(draft, &message_id, true), draft));
     }
-    let encrypted = pgp::encrypt(content(draft)?, &[], keys)?;
-    write(headers(draft, &message_id, true).body(pgp_mime(&encrypted)))
+    let sealed = Method::choose(keyring, &[])?.seal(&content(draft)?, &draft.from.email, &[])?;
+    write(headers(draft, &message_id, true).body(sealed))
 }
 
 /// What sending `draft` hands the server. Encrypted, To and Cc share one copy,
 /// and each Bcc recipient gets one encrypted to their keys and the sender's: a
 /// copy names the keys it was encrypted to, which would show the Bcc list.
-pub(crate) fn outgoing(draft: &Draft, keys: &Keys) -> Result<Outgoing, CoreError> {
+pub(crate) fn outgoing(draft: &Draft, keyring: &Keyring) -> Result<Outgoing, CoreError> {
     let emails = |addresses: &[&Address]| addresses.iter().map(|a| a.email.clone()).collect();
     let shown: Vec<&Address> = draft.to.iter().chain(&draft.cc).collect();
     let hidden: Vec<&Address> = draft.bcc.iter().collect();
     if !draft.encrypt {
-        let raw = build(draft, keys)?;
+        let raw = build(draft, keyring)?;
         let all: Vec<&Address> = shown.iter().chain(&hidden).copied().collect();
         return Ok(Outgoing {
             deliveries: vec![Delivery {
@@ -53,33 +53,126 @@ pub(crate) fn outgoing(draft: &Draft, keys: &Keys) -> Result<Outgoing, CoreError
     }
     let message_id = message_id(draft)?;
     let content = content(draft)?;
-    let encrypted = pgp::encrypt(
-        content.clone(),
-        &keys.recipients(shown.iter().map(|a| a.email.as_str()))?,
-        keys,
-    )?;
+    let shown_emails: Vec<&str> = shown.iter().map(|a| a.email.as_str()).collect();
+    let all_emails: Vec<&str> = shown
+        .iter()
+        .chain(&hidden)
+        .map(|a| a.email.as_str())
+        .collect();
+    let method = Method::choose(keyring, &all_emails)?;
+    let sealed = method.seal(&content, &draft.from.email, &shown_emails)?;
     let mut deliveries = Vec::new();
     if !shown.is_empty() {
         deliveries.push(Delivery {
-            raw: write(headers(draft, &message_id, false).body(pgp_mime(&encrypted)))?,
+            raw: write(headers(draft, &message_id, false).body(sealed.clone()))?,
             recipients: emails(&shown),
         });
     }
     for address in &hidden {
-        let copy = pgp::encrypt(
-            content.clone(),
-            &keys.recipients([address.email.as_str()])?,
-            keys,
-        )?;
+        let copy = method.seal(&content, &draft.from.email, &[address.email.as_str()])?;
         deliveries.push(Delivery {
-            raw: write(headers(draft, &message_id, false).body(pgp_mime(&copy)))?,
+            raw: write(headers(draft, &message_id, false).body(copy))?,
             recipients: vec![address.email.clone()],
         });
     }
     Ok(Outgoing {
-        sent: write(headers(draft, &message_id, true).body(pgp_mime(&encrypted)))?,
+        sent: write(headers(draft, &message_id, true).body(sealed))?,
         deliveries,
     })
+}
+
+/// How a message is encrypted: with OpenPGP when the sender has a key and
+/// every recipient one, else with S/MIME when certificates cover them all.
+enum Method {
+    OpenPgp(pgp::Keys),
+    Smime(smime::Keys),
+}
+
+impl Method {
+    /// Each method the sender has keys for, OpenPGP first, with the addresses
+    /// it can't encrypt to.
+    fn candidates<'a>(keyring: &Keyring, addresses: &[&'a str]) -> Vec<(Self, Vec<&'a str>)> {
+        let pgp = pgp::Keys::new(keyring);
+        let smime = smime::Keys::new(keyring);
+        let mut found = Vec::new();
+        if pgp.has_own() {
+            let lacking = addresses
+                .iter()
+                .copied()
+                .filter(|address| pgp.recipients([*address]).is_err())
+                .collect();
+            found.push((Self::OpenPgp(pgp), lacking));
+        }
+        if smime.has_own() {
+            let lacking = addresses
+                .iter()
+                .copied()
+                .filter(|address| smime.recipients([*address]).is_err())
+                .collect();
+            found.push((Self::Smime(smime), lacking));
+        }
+        found
+    }
+
+    fn choose(keyring: &Keyring, addresses: &[&str]) -> Result<Self, CoreError> {
+        let mut candidates = Self::candidates(keyring, addresses);
+        if let Some(index) = candidates
+            .iter()
+            .position(|(_, lacking)| lacking.is_empty())
+        {
+            return Ok(candidates.swap_remove(index).0);
+        }
+        Err(candidates.first().map_or_else(no_own_key, |(_, lacking)| {
+            CoreError::invalid(format!("no key or certificate for {}", lacking.join(", ")))
+        }))
+    }
+
+    /// `content` signed by the sender and encrypted to `addresses` and to the
+    /// sender.
+    fn seal(
+        &self,
+        content: &[u8],
+        from: &str,
+        addresses: &[&str],
+    ) -> Result<MimePart<'static>, CoreError> {
+        let addresses = addresses.iter().copied();
+        Ok(match self {
+            Self::OpenPgp(keys) => pgp_mime(pgp::encrypt(
+                content.to_vec(),
+                &keys.recipients(addresses)?,
+                keys,
+            )?),
+            Self::Smime(keys) => {
+                let recipients = keys.recipients(addresses)?;
+                let enveloped = smime::sign(content, keys, from)
+                    .and_then(|signed| smime::encrypt(&signed, &recipients, keys))
+                    .map_err(CoreError::protocol)?;
+                MimePart::new(
+                    ContentType::new("application/pkcs7-mime")
+                        .attribute("smime-type", "enveloped-data")
+                        .attribute("name", "smime.p7m"),
+                    BodyPart::Binary(enveloped.into()),
+                )
+                .attachment("smime.p7m")
+            }
+        })
+    }
+}
+
+fn no_own_key() -> CoreError {
+    CoreError::invalid("the sender has no OpenPGP key or S/MIME certificate")
+}
+
+/// The recipients encrypted mail can't go to yet, as `outgoing` would choose:
+/// none when a method covers them all, else those the first method lacks.
+pub(crate) fn lacking(keyring: &Keyring, addresses: &[&str]) -> Result<Vec<String>, CoreError> {
+    let candidates = Method::candidates(keyring, addresses);
+    candidates
+        .iter()
+        .find(|(_, lacking)| lacking.is_empty())
+        .or_else(|| candidates.first())
+        .map(|(_, lacking)| lacking.iter().map(|&address| address.to_owned()).collect())
+        .ok_or_else(no_own_key)
 }
 
 fn message_id(draft: &Draft) -> Result<String, CoreError> {
@@ -141,7 +234,7 @@ fn content(draft: &Draft) -> Result<Vec<u8>, CoreError> {
 }
 
 /// RFC 3156 `multipart/encrypted`, the armored message as its second part.
-fn pgp_mime(armored: &str) -> MimePart<'_> {
+fn pgp_mime(armored: String) -> MimePart<'static> {
     MimePart::new(
         ContentType::new("multipart/encrypted").attribute("protocol", "application/pgp-encrypted"),
         vec![
@@ -152,7 +245,7 @@ fn pgp_mime(armored: &str) -> MimePart<'_> {
             .transfer_encoding("7bit"),
             MimePart::new(
                 ContentType::new("application/octet-stream").attribute("name", "encrypted.asc"),
-                BodyPart::Binary(armored.as_bytes().into()),
+                BodyPart::Binary(armored.into_bytes().into()),
             )
             .transfer_encoding("7bit")
             .inline(),
@@ -181,10 +274,11 @@ fn mime_addresses(addresses: &[Address]) -> MimeAddress<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build, outgoing};
+    use super::{build, lacking, outgoing};
     use crate::{
         body::message_body,
-        pgp::{Keys, generate, read_public},
+        pgp::{generate, read_public},
+        smime::read_certificates,
         types::{
             Address, Draft, Encryption, Key, Keyring, MessageBody, OutgoingAttachment,
             SignatureStatus,
@@ -250,10 +344,10 @@ mod tests {
             key("bob@example.org"),
             key("carol@example.org"),
         );
-        let keys = Keys::new(&Keyring {
+        let keys = Keyring {
             secret: vec![ada.armored.clone()],
             public: vec![public(&bob), public(&carol)],
-        });
+        };
         let sent = outgoing(&draft(&["bob@example.org"], &["carol@example.org"]), &keys).unwrap();
         let [to_bob, to_carol] = sent.deliveries.as_slice() else {
             panic!("two copies");
@@ -305,10 +399,10 @@ mod tests {
 
     #[test]
     fn a_recipient_without_a_key_stops_it_before_anything_goes_out() {
-        let keys = Keys::new(&Keyring {
+        let keys = Keyring {
             secret: vec![key("ada@example.org").armored],
             public: Vec::new(),
-        });
+        };
         let refused = outgoing(&draft(&["bob@example.org"], &[]), &keys)
             .err()
             .unwrap();
@@ -318,10 +412,10 @@ mod tests {
     #[test]
     fn a_note_to_yourself_is_encrypted_with_your_own_key() {
         let ada = key("ada@example.org");
-        let keys = Keys::new(&Keyring {
+        let keys = Keyring {
             secret: vec![ada.armored.clone()],
             public: Vec::new(),
-        });
+        };
         let sent = outgoing(&draft(&["Ada@example.org"], &[]), &keys).unwrap();
         let [to_ada] = sent.deliveries.as_slice() else {
             panic!("one copy");
@@ -337,14 +431,118 @@ mod tests {
         let (ada, bob) = (key("ada@example.org"), key("bob@example.org"));
         let raw = build(
             &draft(&["bob@example.org"], &[]),
-            &Keys::new(&Keyring {
+            &Keyring {
                 secret: vec![ada.armored.clone()],
                 public: vec![public(&bob)],
-            }),
+            },
         )
         .unwrap();
         assert_eq!(read(&raw, &ada, &ada).encryption, Encryption::Decrypted);
         assert_eq!(read(&raw, &bob, &ada).encryption, Encryption::Undecryptable);
+    }
+
+    const ADA: &str = include_str!("../testdata/smime/ada-identity.pem");
+    const ADA_CERTIFICATE: &str = include_str!("../testdata/smime/ada.pem");
+    const BOB: &str = include_str!("../testdata/smime/bob.pem");
+    const CAROL: &str = include_str!("../testdata/smime/carol.pem");
+
+    fn certificate(identity: &str) -> String {
+        read_certificates(identity.as_bytes())
+            .unwrap()
+            .remove(0)
+            .armored
+    }
+
+    #[test]
+    fn mail_goes_out_with_openpgp_when_everyone_has_a_key_else_with_smime() {
+        let (ada, bob) = (key("ada@example.org"), key("bob@example.org"));
+        let mut keyring = Keyring {
+            secret: vec![ada.armored, ADA.to_owned()],
+            public: vec![public(&bob), certificate(BOB)],
+        };
+        let to_bob = draft(&["bob@example.org"], &[]);
+        let sent = outgoing(&to_bob, &keyring).unwrap();
+        assert!(headers(&sent.sent).contains("multipart/encrypted"));
+
+        // Carol, in Bcc, has a certificate only: S/MIME covers everyone.
+        keyring.public.push(certificate(CAROL));
+        let sent = outgoing(
+            &draft(&["bob@example.org"], &["carol@example.org"]),
+            &keyring,
+        )
+        .unwrap();
+        let [to_bob, to_carol] = sent.deliveries.as_slice() else {
+            panic!("two copies");
+        };
+        assert!(headers(&to_bob.raw).contains("application/pkcs7-mime"));
+        assert!(to_bob.raw.is_ascii());
+        let reads = |identity: &str, raw: &[u8]| {
+            let keyring = Keyring {
+                secret: vec![identity.to_owned()],
+                public: vec![ADA_CERTIFICATE.to_owned()],
+            };
+            message_body(1, raw, false, &keyring).unwrap()
+        };
+        let opened = reads(BOB, &to_bob.raw);
+        assert_eq!(opened.encryption, Encryption::Decrypted);
+        assert_eq!(
+            opened.text.as_deref().map(str::trim_end),
+            Some("See you Friday")
+        );
+        assert_eq!(opened.attachments.len(), 1);
+        assert_eq!(
+            opened.signature.map(|check| check.status),
+            Some(SignatureStatus::Valid)
+        );
+        assert_eq!(
+            reads(CAROL, &to_bob.raw).encryption,
+            Encryption::Undecryptable
+        );
+        assert_eq!(
+            reads(CAROL, &to_carol.raw).encryption,
+            Encryption::Decrypted
+        );
+        assert_eq!(
+            reads(BOB, &to_carol.raw).encryption,
+            Encryption::Undecryptable
+        );
+        assert_eq!(reads(ADA, &sent.sent).encryption, Encryption::Decrypted);
+
+        // Neither covers Dan: OpenPGP, tried first, says what it lacks.
+        let to_dan = draft(
+            &["bob@example.org", "dan@example.org"],
+            &["carol@example.org"],
+        );
+        let refused = outgoing(&to_dan, &keyring).err().unwrap();
+        assert!(
+            refused
+                .to_string()
+                .ends_with("dan@example.org, carol@example.org")
+        );
+        let addresses = ["bob@example.org", "carol@example.org", "dan@example.org"];
+        assert_eq!(
+            lacking(&keyring, &addresses).unwrap(),
+            ["carol@example.org", "dan@example.org"]
+        );
+        assert_eq!(
+            lacking(&keyring, &addresses[..2]).unwrap(),
+            Vec::<String>::new()
+        );
+        lacking(&Keyring::default(), &addresses).unwrap_err();
+    }
+
+    #[test]
+    fn a_draft_is_sealed_with_smime_when_the_sender_has_only_a_certificate() {
+        let keyring = Keyring {
+            secret: vec![ADA.to_owned()],
+            public: Vec::new(),
+        };
+        let raw = build(&draft(&["bob@example.org"], &[]), &keyring).unwrap();
+        assert!(headers(&raw).contains("application/pkcs7-mime"));
+        assert_eq!(
+            message_body(1, &raw, false, &keyring).unwrap().encryption,
+            Encryption::Decrypted
+        );
     }
 
     #[test]

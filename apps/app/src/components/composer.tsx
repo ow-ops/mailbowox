@@ -19,8 +19,8 @@ import { SenderPicker } from '@/components/sender-picker';
 import { ThemedText, textStyles } from '@/components/themed-text';
 import { core, type Address, type AttachmentInfo, type Draft, type DraftAttachment, type OutgoingAttachment } from '@/core';
 import { ColumnWidth, frameless, Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
-import { isOpenPgp, useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
-import { usePublicKeys } from '@/encryption/public-keys';
+import { useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
+import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
@@ -105,10 +105,10 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const [showCopies, setShowCopies] = useState(() => allRecipients(cc).length + allRecipients(bcc).length > 0);
   const [subject, setSubject] = useState(saved?.subject ?? prefill?.subject ?? '');
   const [encrypt, setEncrypt] = useState(saved?.encrypt ?? prefill?.encrypt ?? false);
-  // Keys belong to the account, whichever of its addresses sends. Mail is encrypted with OpenPGP only.
-  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email).filter(isOpenPgp);
-  const allOwnKeys = useAllOwnKeys().filter(isOpenPgp);
-  const publicKeys = usePublicKeys().data?.filter(isOpenPgp);
+  // Keys belong to the account, whichever of its addresses sends.
+  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email);
+  const allOwnKeys = useAllOwnKeys();
+  const publicKeys = usePublicKeys().data;
   const signatureOf = (account: string) => accounts.find((a) => a.id === account)?.signature;
   const quotedRich = prefill?.html ?? '';
   const [initialHtml] = useState(
@@ -222,12 +222,23 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   const recipients = [to, cc, bcc].flatMap(allRecipients);
   const downloading = attachments.some((a) => !a.data);
-  // Turned on, encryption never quietly turns off: Send waits until every recipient can read it.
-  const keys = publicKeys && [...publicKeys, ...allOwnKeys];
-  const keyless = keys ? recipients.filter((a) => !keys.some((key) => key.emails.includes(a.email.toLowerCase()))) : [];
-  const encryptionProblem = !ownKeys.length || keyless.length > 0;
-  // Send also waits for the saved keys to load.
-  const encryptionBlocked = encrypt && (encryptionProblem || !keys);
+  // Turned on, encryption never quietly turns off: Send waits until every recipient can read it. The core picks
+  // OpenPGP or S/MIME as sending will, and names whom neither reaches: null without a usable key of your own,
+  // undefined until the saved keys load.
+  const keyless = (() => {
+    if (!encrypt || !publicKeys) return undefined;
+    const keyring = {
+      secret: ownKeys.map((key) => key.armored),
+      public: [...publicKeys, ...allOwnKeys.map(publicHalf)].map((key) => key.armored),
+    };
+    try {
+      return core.encryptionLacking(keyring, recipients.map((a) => a.email));
+    } catch {
+      return null;
+    }
+  })();
+  const encryptionProblem = keyless === null || !!keyless?.length;
+  const encryptionBlocked = encrypt && (encryptionProblem || !keyless);
   const canSend =
     recipients.length > 0 && recipients.every((a) => isEmail(a.email)) && !downloading && !encryptionBlocked;
   // A draft is encrypted to the sender alone.
@@ -406,10 +417,10 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
                 type="meta"
                 themeColor={encryptionProblem ? 'danger' : undefined}
                 style={[styles.encryption, { borderBottomColor: theme.border }]}>
-                {!ownKeys.length
+                {keyless === null
                   ? t('compose.encryption.noOwnKey')
-                  : keyless.length
-                    ? t('compose.encryption.keyless', { list: keyless.map((a) => a.email).join(', ') })
+                  : keyless?.length
+                    ? t('compose.encryption.keyless', { list: keyless.join(', ') })
                     : t('compose.encryption.on')}
               </ThemedText>
             )}

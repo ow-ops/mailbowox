@@ -5,14 +5,14 @@ use std::{
 
 use mailbowox_sql::rusqlite::Connection;
 
-use super::{MailStore, OlderMail, SqlRunner};
+use super::{MailStore, OlderMail, SqlRunner, bodies::to_keep};
 use crate::{
     category::Category,
     error::CoreError,
     types::{
-        Address, Encryption, Flags, ListFilter, MailItem, MailboxRef, MessageBody, MessageRef,
-        MessageSummary, PageCursor, SearchQuery, SignatureCheck, SignatureStatus, StoredMessage,
-        SyncResult, SyncState,
+        Address, Encryption, Flags, Keyring, ListFilter, MailItem, MailboxRef, MessageBody,
+        MessageRef, MessageSummary, PageCursor, SearchQuery, SignatureCheck, SignatureStatus,
+        StoredMessage, SyncResult, SyncState,
     },
 };
 
@@ -1558,4 +1558,38 @@ async fn a_renamed_mailbox_takes_its_children_and_state_along_and_a_deleted_one_
     assert_eq!(uids(&store, "a", "Job").await, Vec::<u32>::new());
     assert_eq!(uids(&store, "a", "Job/2026").await, [2]);
     assert_eq!(uids(&store, "a", "INBOX").await, [4]);
+}
+
+#[test]
+fn a_certificate_is_kept_from_a_signature_that_holds_unless_it_is_known() {
+    let certificate =
+        crate::read_public_keys(include_bytes!("../../testdata/smime/ada.pem").to_vec())
+            .unwrap()
+            .remove(0)
+            .armored;
+    let check = |status| SignatureCheck {
+        status,
+        fingerprint: None,
+        certificate: Some(certificate.clone()),
+    };
+    let own = crate::import_secret_keys(
+        include_bytes!("../../testdata/smime/ada-identity.pem").to_vec(),
+        String::new(),
+    )
+    .unwrap()
+    .remove(0)
+    .armored;
+    let keyring = |secret: &[&String], public: &[&String]| Keyring {
+        secret: secret.iter().map(|&text| text.clone()).collect(),
+        public: public.iter().map(|&text| text.clone()).collect(),
+    };
+    let valid = check(SignatureStatus::Valid);
+    assert_eq!(
+        to_keep(Some(&valid), &keyring(&[], &[])),
+        Some(&certificate)
+    );
+    assert_eq!(to_keep(Some(&valid), &keyring(&[], &[&certificate])), None);
+    assert_eq!(to_keep(Some(&valid), &keyring(&[&own], &[])), None);
+    let untrusted = check(SignatureStatus::Untrusted);
+    assert_eq!(to_keep(Some(&untrusted), &keyring(&[], &[])), None);
 }

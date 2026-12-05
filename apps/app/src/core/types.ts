@@ -188,6 +188,7 @@ export interface Core {
   connect(config: AccountConfig): Promise<MailSession>;
   sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
   buildMessage(draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
+  encryptionLacking(keyring: Keyring, addresses: string[]): string[];
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
   mailboxDisplayName(name: string): string;

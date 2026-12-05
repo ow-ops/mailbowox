@@ -149,6 +149,8 @@ export function useBody(ref: MessageRef, allowRemote: boolean) {
       const secretKeys = await secretKeysOf(ref.account);
       const body = await withSession(ref.account, (s) => store.fetchBody(s, ref, allowRemote, secretKeys));
       queryClient.invalidateQueries({ queryKey: ['blocked', ref] });
+      // The store keeps the certificate of a signature that holds.
+      if (body.signature?.status === 'valid' && body.signature.certificate) queryClient.invalidateQueries({ queryKey: ['pgp-keys'] });
       return body;
     },
   });

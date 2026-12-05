@@ -6,10 +6,31 @@ use super::{
 };
 use crate::{
     error::CoreError,
-    types::{Address, Keyring, MessageBody, MessageRef, SearchQuery, StoredMessage},
+    types::{
+        Address, Keyring, MessageBody, MessageRef, SearchQuery, SignatureCheck, SignatureStatus,
+        StoredMessage,
+    },
 };
 
 const BODY_CACHE_BYTES: i64 = 50 * 1024 * 1024;
+
+/// The certificate of a signature that holds when none of `keyring`'s is it:
+/// one an authority vouched for, kept so the reply can be encrypted.
+pub(super) fn to_keep<'c>(
+    signature: Option<&'c SignatureCheck>,
+    keyring: &Keyring,
+) -> Option<&'c String> {
+    signature
+        .filter(|check| check.status == SignatureStatus::Valid)
+        .and_then(|check| check.certificate.as_ref())
+        .filter(|certificate| {
+            !keyring.public.contains(certificate)
+                && !keyring
+                    .secret
+                    .iter()
+                    .any(|own| own.contains(certificate.as_str()))
+        })
+}
 
 /// Every term as a prefix, so a word matches while it is being typed. A term
 /// with punctuation (`team@example`) becomes the phrase of its words.
@@ -73,18 +94,23 @@ impl MailStore {
             Some(sender) => self.public_keys_of(sender).await?,
             None => Vec::new(),
         };
+        let keyring = Keyring {
+            secret: secret_keys,
+            public,
+        };
         let body = session
             .fetch_body(
                 message.mailbox.clone(),
                 message.uid_validity,
                 message.uid,
                 allow_remote,
-                Keyring {
-                    secret: secret_keys,
-                    public,
-                },
+                keyring.clone(),
             )
             .await?;
+        if let Some(certificate) = to_keep(body.signature.as_ref(), &keyring) {
+            self.save_public_keys(crate::read_public_keys(certificate.clone().into_bytes())?)
+                .await?;
+        }
         self.save_body(&message, &body, allow_remote).await?;
         Ok(body)
     }

@@ -10,7 +10,7 @@ The app uses this only to show, search, send and organise your mail. It is not s
 
 ## Where it is kept
 
-On your device: your mail, your passwords, your OpenPGP keys and S/MIME certificates and your correspondents' public keys and certificates, and for a Google or Microsoft account the token that keeps you signed in. Encrypted mail the app opened is kept decrypted on the device, so search finds it. Mail you encrypt waits unencrypted on the device until it is sent; what reaches your provider, Sent and Drafts included, is encrypted except for its subject and addresses. The phone and desktop apps connect to your provider directly. The web app connects through a relay that only forwards encrypted traffic.
+On your device: your mail, your passwords, your OpenPGP keys and S/MIME certificates and your correspondents' public keys and certificates (including those kept from signed mail an authority vouched for), and for a Google or Microsoft account the token that keeps you signed in. Encrypted mail the app opened is kept decrypted on the device, so search finds it. Mail you encrypt waits unencrypted on the device until it is sent; what reaches your provider, Sent and Drafts included, is encrypted except for its subject and addresses. The phone and desktop apps connect to your provider directly. The web app connects through a relay that only forwards encrypted traffic.
 
 Two opt-in features use our gateway:
 

@@ -9,7 +9,15 @@ import { saveDraft } from '@/mail/send';
 import { sendWithUndo } from '@/mail/undo-send';
 import { renderWithQueries } from '../jest/render';
 
-jest.mock('@mailbowox/core-native', () => ({ htmlToText: jest.requireActual('../jest/enriched-html').plainText }));
+// The core says whom encrypted mail can't reach; here, anyone without a saved key or certificate.
+jest.mock('@mailbowox/core-native', () => ({
+  htmlToText: jest.requireActual('../jest/enriched-html').plainText,
+  readPublicKeys: (data: ArrayBuffer) => [{ armored: new TextDecoder().decode(data), fingerprint: '', emails: [], userIds: [], createdAt: 0n }],
+  encryptionLacking: jest.fn((keyring: { secret: string[]; public: string[] }, addresses: string[]) => {
+    if (!keyring.secret.length) throw new Error('no key of your own');
+    return addresses.filter((address) => !keyring.public.some((armored) => armored.endsWith(address)));
+  }),
+}));
 jest.mock('expo-router', () => jest.requireActual('../jest/expo-router'));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-file-system', () => ({ File: jest.fn() }));
@@ -30,11 +38,11 @@ jest.mock('@/mail/undo-send', () => ({ sendWithUndo: jest.fn() }));
 jest.mock('@/mail/from', () => ({ ...jest.requireActual('@/mail/from'), setLastFrom: jest.fn() }));
 jest.mock('@/mail/store', () => jest.requireActual('../jest/mail-store'));
 const PGP = '-----BEGIN PGP PUBLIC KEY BLOCK-----';
+const CERTIFICATE = '-----BEGIN CERTIFICATE-----';
 const mockOwnKeys: unknown[] = [];
 jest.mock('@/encryption/keys', () => ({
   useOwnKeys: (email: string) => (email === mockAccount.email ? mockOwnKeys : []),
   useAllOwnKeys: () => mockOwnKeys,
-  isOpenPgp: jest.requireActual<typeof import('@/encryption/keys')>('@/encryption/keys').isOpenPgp,
 }));
 jest.mock('react-native-enriched-html', () => jest.requireActual('../jest/enriched-html'));
 jest.mock('@/utils/kv', () => {
@@ -109,13 +117,12 @@ describe('composer', () => {
     );
   });
 
-  it('waits to send encrypted until every recipient has a key, and never turns encryption off itself', async () => {
-    mockOwnKeys.push({ armored: PGP, fingerprint: 'OWN', emails: ['me@example.org'] });
+  it('waits to send encrypted until every recipient can be reached, and never turns encryption off itself', async () => {
+    mockOwnKeys.push({ armored: `${PGP} me@example.org`, fingerprint: 'OWN', emails: ['me@example.org'] });
     const { store } = jest.requireMock<typeof import('../jest/mail-store')>('@/mail/store');
     await store.savePublicKeys([
-      { armored: PGP, fingerprint: 'B', emails: ['bob@example.org'], userIds: [], createdAt: 0 },
-      // Sending S/MIME isn't there yet.
-      { armored: '-----BEGIN CERTIFICATE-----', fingerprint: 'C', emails: ['carol@example.org'], userIds: [], createdAt: 0 },
+      { armored: `${PGP} bob@example.org`, fingerprint: 'B', emails: ['bob@example.org'], userIds: [], createdAt: 0 },
+      { armored: `${CERTIFICATE} carol@example.org`, fingerprint: 'C', emails: ['carol@example.org'], userIds: [], createdAt: 0 },
     ]);
     const user = userEvent.setup();
     await renderWithQueries(<Composer sender={sender} recipient={{ email: 'bob@example.org' }} />);
@@ -124,22 +131,36 @@ describe('composer', () => {
     await user.press(screen.getByRole('button', { name: 'Encrypt' }));
     expect(await screen.findByText(/Encrypted to every recipient/)).toBeOnTheScreen();
     expect(send()).toBeEnabled();
+    // Every saved key and certificate goes to the core, which chooses between OpenPGP and S/MIME.
+    const { encryptionLacking } = jest.requireMock<{ encryptionLacking: jest.Mock }>('@mailbowox/core-native');
+    expect(encryptionLacking).toHaveBeenLastCalledWith(
+      { secret: [`${PGP} me@example.org`], public: [`${PGP} bob@example.org`, `${CERTIFICATE} carol@example.org`, `${PGP} me@example.org`] },
+      ['bob@example.org'],
+    );
 
-    await user.type(screen.getByLabelText('To'), 'carol@example.org,');
-    expect(screen.getByText(/No saved key for carol@example.org/)).toBeOnTheScreen();
+    await user.type(screen.getByLabelText('To'), 'dan@example.org,');
+    expect(screen.getByText(/No saved key for dan@example.org/)).toBeOnTheScreen();
     expect(send()).toBeDisabled();
 
     await user.press(screen.getByRole('button', { name: 'Encrypt' }));
     expect(send()).toBeEnabled();
     await user.press(screen.getByRole('button', { name: 'Encrypt' }));
-    await user.press(screen.getByRole('button', { name: 'Remove carol@example.org' }));
+    await user.press(screen.getByRole('button', { name: 'Remove dan@example.org' }));
     await user.press(send());
 
     await waitFor(() => expect(sendWithUndo).toHaveBeenCalledWith('a', expect.objectContaining({ encrypt: true }), expect.any(Function)));
   });
 
+  it('says so when a reply to encrypted mail has no key of yours to go out with', async () => {
+    const prefill = { to: [{ email: 'bob@example.org' }], cc: [], subject: 'Re: Plans', html: '', references: [], attachments: [], encrypt: true };
+    await renderWithQueries(<Composer sender={sender} prefill={prefill} />);
+
+    expect(await screen.findByText(/This account has no OpenPGP key or S\/MIME certificate/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
   it("encrypts from an alias with the account's key, and to your own address", async () => {
-    mockOwnKeys.push({ armored: PGP, fingerprint: 'OWN', emails: ['me@example.org'] });
+    mockOwnKeys.push({ armored: `${PGP} me@example.org`, fingerprint: 'OWN', emails: ['me@example.org'] });
     const user = userEvent.setup();
     const alias = { account: 'a', address: { email: 'hello@example.org' } };
     await renderWithQueries(<Composer sender={alias} recipient={{ email: 'me@example.org' }} />);
