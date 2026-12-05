@@ -239,7 +239,7 @@ jobs:
           key: ${{ steps.ubrn-cache.outputs.cache-primary-key }}
 
       - name: Setup ccache
-        uses: https://github.com/hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        uses: https://github.com/hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           key: android-${{ matrix.artifact }}
           max-size: 2G
@@ -364,7 +364,7 @@ jobs:
 
       - name: Setup Ruby
         if: ${{ matrix.artifact == 'aab' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
-        uses: https://github.com/ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        uses: https://github.com/ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: '4.0'
           bundler-cache: true
