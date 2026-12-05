@@ -180,7 +180,7 @@ mod tests {
     use std::net::{TcpStream, ToSocketAddrs};
 
     use mailbowox_core::{
-        AccountConfig, Address, AuthMethod, Credentials, Draft, Security, ServerConfig,
+        AccountConfig, Address, AuthMethod, Credentials, Draft, Keyring, Security, ServerConfig,
         send_message,
     };
     use tokio::sync::mpsc;
@@ -281,9 +281,12 @@ mod tests {
             html: None,
             in_reply_to: None,
             references: Vec::new(),
+            encrypt: false,
             attachments: Vec::new(),
         };
-        send_message(bob, draft).await.expect("bob sends to alice");
+        send_message(bob, draft, Keyring::default())
+            .await
+            .expect("bob sends to alice");
     }
 
     #[tokio::test]

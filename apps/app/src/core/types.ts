@@ -49,6 +49,7 @@ export type {
   ContactValue,
   Draft,
   Flags,
+  Keyring,
   OutgoingAttachment,
   SearchQuery,
   StoredContact,
@@ -185,8 +186,8 @@ export interface Core {
   verifyIncoming(config: AccountConfig): Promise<void>;
   verifyOutgoing(config: AccountConfig): Promise<void>;
   connect(config: AccountConfig): Promise<MailSession>;
-  sendMessage(config: AccountConfig, draft: Draft): Promise<ArrayBuffer>;
-  buildMessage(draft: Draft): Promise<ArrayBuffer>;
+  sendMessage(config: AccountConfig, draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
+  buildMessage(draft: Draft, keyring: Keyring): Promise<ArrayBuffer>;
   configureRelay(url: string, token: string): void;
   htmlToText(html: string): string;
   mailboxDisplayName(name: string): string;

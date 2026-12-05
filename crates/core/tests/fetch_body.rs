@@ -1,8 +1,9 @@
 mod common;
 
 use mailbowox_core::{
-    AttachmentInfo, Encryption, Flags, Keyring, OutgoingAttachment, SignatureStatus, build_message,
-    pgp_import_secret_keys, pgp_read_public_keys,
+    Address, AttachmentInfo, CoreError, Encryption, Flags, Keyring, OutgoingAttachment,
+    SignatureStatus, build_message, pgp_generate_key, pgp_import_secret_keys, pgp_read_public_keys,
+    send_message,
 };
 
 #[tokio::test]
@@ -26,7 +27,7 @@ async fn fetch_body_sanitises_html_and_lists_attachments() {
         mime_type: "text/plain".into(),
         data: b"another bytes!".to_vec(),
     });
-    let raw = build_message(draft).expect("build");
+    let raw = build_message(draft, Keyring::default()).expect("build");
 
     let alice = common::connect("alice").await;
     let uid = alice
@@ -124,10 +125,7 @@ async fn fetching_a_missing_uid_is_not_found() {
         )
         .await
         .expect_err("no such message");
-    assert!(
-        matches!(err, mailbowox_core::CoreError::NotFound { .. }),
-        "{err:?}"
-    );
+    assert!(matches!(err, CoreError::NotFound { .. }), "{err:?}");
 }
 
 #[tokio::test]
@@ -178,4 +176,104 @@ async fn mail_encrypted_by_gnupg_opens_from_the_server_with_its_attachment() {
         .await
         .expect("the attachment");
     assert_eq!(bytes, b"PDF");
+}
+
+#[tokio::test]
+async fn mail_sent_encrypted_opens_for_its_recipient_and_is_signed_by_its_sender() {
+    let Some(()) = common::local_server() else {
+        return;
+    };
+    let key = |name: &str| {
+        pgp_generate_key(name.into(), format!("{name}@mailbowox.test")).expect("a key")
+    };
+    let public = |secret: &str| {
+        pgp_read_public_keys(secret.as_bytes().to_vec())
+            .expect("its public half")
+            .into_iter()
+            .map(|key| key.armored)
+            .collect::<Vec<_>>()
+    };
+    let (alice, bob) = (key("alice"), key("bob"));
+    let subject = common::unique("encrypted");
+    let mut draft = common::draft("alice", "bob", &subject, "Count me in.");
+    draft.encrypt = true;
+    let sent = send_message(
+        common::account("alice"),
+        draft,
+        Keyring {
+            secret: vec![alice.armored.clone()],
+            public: public(&bob.armored),
+        },
+    )
+    .await
+    .expect("sent");
+    assert!(!String::from_utf8_lossy(&sent).contains("Count me in."));
+
+    let session = common::connect("bob").await;
+    let summary = common::wait_for_subject(&session, "INBOX", &subject).await;
+    let uid_validity = common::uid_validity(&session, "INBOX").await;
+    let body = session
+        .fetch_body(
+            "INBOX".into(),
+            uid_validity,
+            summary.uid,
+            false,
+            Keyring {
+                secret: vec![bob.armored],
+                public: public(&alice.armored),
+            },
+        )
+        .await
+        .expect("body");
+    assert_eq!(body.encryption, Encryption::Decrypted);
+    assert_eq!(
+        body.text.as_deref().map(str::trim_end),
+        Some("Count me in.")
+    );
+    assert_eq!(
+        body.signature.map(|check| check.status),
+        Some(SignatureStatus::Valid)
+    );
+}
+
+#[tokio::test]
+async fn a_bcc_copy_refused_after_the_others_went_out_is_unconfirmed() {
+    let Some(()) = common::local_server() else {
+        return;
+    };
+    let key = |email: &str| pgp_generate_key(String::new(), email.into()).expect("a key");
+    let public = |secret: &str| {
+        pgp_read_public_keys(secret.as_bytes().to_vec())
+            .expect("its public half")
+            .into_iter()
+            .map(|key| key.armored)
+            .collect::<Vec<_>>()
+    };
+    let (alice, bob, nobody) = (
+        key("alice@mailbowox.test"),
+        key("bob@mailbowox.test"),
+        key("nobody@mailbowox.test"),
+    );
+    let subject = common::unique("bcc refused");
+    let mut draft = common::draft("alice", "bob", &subject, "x");
+    draft.bcc = vec![Address {
+        name: None,
+        email: "nobody@mailbowox.test".into(),
+    }];
+    draft.encrypt = true;
+    let sent = send_message(
+        common::account("alice"),
+        draft,
+        Keyring {
+            secret: vec![alice.armored],
+            public: [public(&bob.armored), public(&nobody.armored)].concat(),
+        },
+    )
+    .await;
+    let Err(CoreError::Unconfirmed { message }) = sent else {
+        panic!("unconfirmed: {sent:?}");
+    };
+    assert!(message.starts_with("not sent to nobody@mailbowox.test:"));
+    let session = common::connect("bob").await;
+    common::wait_for_subject(&session, "INBOX", &subject).await;
 }

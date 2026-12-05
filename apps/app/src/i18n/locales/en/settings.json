@@ -367,7 +367,7 @@
   "encryption": {
     "title": "End-to-end encryption",
     "own": "Your OpenPGP keys",
-    "ownHint": "Mail encrypted to these keys opens here. With sync on, they go to your other devices with your accounts.",
+    "ownHint": "Mail encrypted to these keys opens here, and what you send encrypted is signed with them. With sync on, they go to your other devices with your accounts.",
     "create": "Create a key",
     "import": "Import a key",
     "others": "Correspondents' keys",

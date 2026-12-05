@@ -50,6 +50,7 @@ async function sendUnsubscribe(item: StoredItem, method: Extract<UnsubscribeMeth
     subject: method.subject,
     text: method.text,
     references: [],
+    encrypt: false,
     attachments: [],
   };
   await releaseMessage(await holdMessage(from.account, draft));

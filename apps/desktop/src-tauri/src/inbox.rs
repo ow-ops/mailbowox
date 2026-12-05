@@ -205,7 +205,7 @@ where
 mod tests {
     use std::net::{TcpStream, ToSocketAddrs};
 
-    use mailbowox_core::{AccountConfig, Address, Draft, Flags, send_message};
+    use mailbowox_core::{AccountConfig, Address, Draft, Flags, Keyring, send_message};
     use tokio::time::timeout;
 
     use super::*;
@@ -290,9 +290,12 @@ mod tests {
             html: None,
             in_reply_to: None,
             references: Vec::new(),
+            encrypt: false,
             attachments: Vec::new(),
         };
-        send_message(bob, draft).await.expect("bob sends to alice");
+        send_message(bob, draft, Keyring::default())
+            .await
+            .expect("bob sends to alice");
 
         let first = timeout(Duration::from_secs(20), shown.recv())
             .await

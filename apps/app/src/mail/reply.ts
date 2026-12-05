@@ -15,6 +15,8 @@ export type Prefill = {
   references: string[];
   // Forwarded from the original; the composer downloads them.
   attachments: AttachmentInfo[];
+  // What came encrypted goes back encrypted.
+  encrypt: boolean;
 };
 
 export function prefixSubject(subject: string, mode: ReplyMode) {
@@ -35,6 +37,7 @@ export function replyPrefill(
   header: string,
 ): Prefill {
   const subject = prefixSubject(original.subject, mode);
+  const encrypt = body.encryption === 'decrypted';
   if (mode === 'forward') {
     const attachments = body.attachments.filter((a) => !a.inline);
     return {
@@ -44,6 +47,7 @@ export function replyPrefill(
       html: quotedHtml(header, body, false),
       references: [],
       attachments,
+      encrypt,
     };
   }
 
@@ -66,5 +70,6 @@ export function replyPrefill(
     inReplyTo: messageId,
     references: messageId ? [...original.references, messageId] : original.references,
     attachments: [],
+    encrypt,
   };
 }

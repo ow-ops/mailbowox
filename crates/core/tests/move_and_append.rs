@@ -1,6 +1,6 @@
 mod common;
 
-use mailbowox_core::{CoreError, Flags, KnownMessage, MailboxRole, build_message};
+use mailbowox_core::{CoreError, Flags, Keyring, KnownMessage, MailboxRole, build_message};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
@@ -27,7 +27,11 @@ async fn move_messages_lands_them_in_the_archive() {
     };
 
     let subject = common::unique("to archive");
-    let raw = build_message(common::draft("bob", "alice", &subject, "x")).expect("build");
+    let raw = build_message(
+        common::draft("bob", "alice", &subject, "x"),
+        Keyring::default(),
+    )
+    .expect("build");
     let uid = alice
         .append("INBOX".into(), raw, Flags::default())
         .await
@@ -88,12 +92,10 @@ async fn sent_copies_are_appended_with_their_uid() {
         return;
     };
     let subject = common::unique("sent copy");
-    let raw = build_message(common::draft(
-        "bob",
-        "alice",
-        &subject,
-        "kept for the record",
-    ))
+    let raw = build_message(
+        common::draft("bob", "alice", &subject, "kept for the record"),
+        Keyring::default(),
+    )
     .expect("build");
 
     let bob = common::connect("bob").await;
@@ -128,7 +130,11 @@ async fn stale_uids_cannot_change_mail_and_expunge_only_removes_the_requested_ui
     let target = alice
         .append(
             inbox.clone(),
-            build_message(common::draft("bob", "alice", &subject, "x")).unwrap(),
+            build_message(
+                common::draft("bob", "alice", &subject, "x"),
+                Keyring::default(),
+            )
+            .unwrap(),
             Flags::default(),
         )
         .await
@@ -137,12 +143,10 @@ async fn stale_uids_cannot_change_mail_and_expunge_only_removes_the_requested_ui
     let other = alice
         .append(
             inbox.clone(),
-            build_message(common::draft(
-                "bob",
-                "alice",
-                &common::unique("unrelated"),
-                "x",
-            ))
+            build_message(
+                common::draft("bob", "alice", &common::unique("unrelated"), "x"),
+                Keyring::default(),
+            )
             .unwrap(),
             Flags {
                 deleted: true,

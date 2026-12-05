@@ -19,6 +19,8 @@ import { SenderPicker } from '@/components/sender-picker';
 import { ThemedText, textStyles } from '@/components/themed-text';
 import { core, type Address, type AttachmentInfo, type Draft, type DraftAttachment, type OutgoingAttachment } from '@/core';
 import { ColumnWidth, frameless, Hairline, Press, Radius, Spacing, TouchTarget } from '@/constants/theme';
+import { useAllOwnKeys, useOwnKeys } from '@/encryption/keys';
+import { usePublicKeys } from '@/encryption/public-keys';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { useTheme } from '@/hooks/use-theme';
 import { isEmail } from '@/mail/address';
@@ -102,6 +104,11 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
   const [bcc, setBcc] = useState(saved?.bcc ?? emptyRecipients());
   const [showCopies, setShowCopies] = useState(() => allRecipients(cc).length + allRecipients(bcc).length > 0);
   const [subject, setSubject] = useState(saved?.subject ?? prefill?.subject ?? '');
+  const [encrypt, setEncrypt] = useState(saved?.encrypt ?? prefill?.encrypt ?? false);
+  // Keys belong to the account, whichever of its addresses sends.
+  const ownKeys = useOwnKeys(accounts.find((a) => a.id === sender.account)?.email ?? sender.address.email);
+  const allOwnKeys = useAllOwnKeys();
+  const publicKeys = usePublicKeys().data;
   const signatureOf = (account: string) => accounts.find((a) => a.id === account)?.signature;
   const quotedRich = prefill?.html ?? '';
   const [initialHtml] = useState(
@@ -129,13 +136,13 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   useEffect(() => {
     if (!touched) return;
-    unsaved.current = { account: sender.account, from: sender.address, to, cc, bcc, subject, html };
+    unsaved.current = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt };
     const timer = setTimeout(() => {
       if (unsaved.current) writeLocalDraft(slot, unsaved.current);
       unsaved.current = null;
     }, AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
-  }, [slot, touched, sender, to, cc, bcc, subject, html]);
+  }, [slot, touched, sender, to, cc, bcc, subject, html, encrypt]);
 
   // Leaving by a gesture or the browser skips Cancel, so the last keystrokes are written on the way out.
   useEffect(
@@ -215,7 +222,16 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   const recipients = [to, cc, bcc].flatMap(allRecipients);
   const downloading = attachments.some((a) => !a.data);
-  const canSend = recipients.length > 0 && recipients.every((a) => isEmail(a.email)) && !downloading;
+  // Turned on, encryption never quietly turns off: Send waits until every recipient can read it.
+  const keys = publicKeys && [...publicKeys, ...allOwnKeys];
+  const keyless = keys ? recipients.filter((a) => !keys.some((key) => key.emails.includes(a.email.toLowerCase()))) : [];
+  const encryptionProblem = !ownKeys.length || keyless.length > 0;
+  // Send also waits for the saved keys to load.
+  const encryptionBlocked = encrypt && (encryptionProblem || !keys);
+  const canSend =
+    recipients.length > 0 && recipients.every((a) => isEmail(a.email)) && !downloading && !encryptionBlocked;
+  // A draft is encrypted to the sender alone.
+  const canSave = !downloading && !(encrypt && !ownKeys.length);
 
   const draft = (): Draft => ({
     from: sender.address,
@@ -227,6 +243,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
     html,
     inReplyTo: prefill?.inReplyTo,
     references: prefill?.references ?? [],
+    encrypt,
     attachments: attachments.flatMap(({ filename, mimeType, data }): OutgoingAttachment[] =>
       data ? [{ filename, mimeType, data }] : [],
     ),
@@ -240,7 +257,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
 
   const send = useMutation({
     mutationFn: () => {
-      const local: LocalDraft = { account: sender.account, from: sender.address, to, cc, bcc, subject, html };
+      const local: LocalDraft = { account: sender.account, from: sender.address, to, cc, bcc, subject, html, encrypt };
       const files = attachments;
       return sendWithUndo(sender.account, draft(), () => {
         handBack(slot, local, files);
@@ -287,7 +304,7 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
     ask(t('compose.closeTitle'), [
       { label: t('compose.keepEditing'), style: 'cancel' },
       { label: t('compose.discard'), style: 'destructive', onPress: close },
-      ...(downloading ? [] : [{ label: t('compose.saveDraft'), onPress: () => save.mutate() }]),
+      ...(canSave ? [{ label: t('compose.saveDraft'), onPress: () => save.mutate() }] : []),
     ]);
   };
 
@@ -384,6 +401,18 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
               accessibilityLabel={t('compose.subject')}
               style={[styles.subject, { color: theme.heading, borderBottomColor: theme.border }, frameless]}
             />
+            {encrypt && (
+              <ThemedText
+                type="meta"
+                themeColor={encryptionProblem ? 'danger' : undefined}
+                style={[styles.encryption, { borderBottomColor: theme.border }]}>
+                {!ownKeys.length
+                  ? t('compose.encryption.noOwnKey')
+                  : keyless.length
+                    ? t('compose.encryption.keyless', { list: keyless.map((a) => a.email).join(', ') })
+                    : t('compose.encryption.on')}
+              </ThemedText>
+            )}
             <RichBody
               editorRef={editorRef}
               selectionRef={selectionRef}
@@ -457,12 +486,21 @@ export function Composer({ sender: initialSender, mode, prefill, original, recip
                 onPress={() => attach.mutate('photos')}
               />
             )}
+            {(ownKeys.length > 0 || encrypt) && (
+              <Button
+                label={t('compose.encrypt')}
+                variant="outline"
+                size="small"
+                selected={encrypt}
+                onPress={() => edit(setEncrypt)(!encrypt)}
+              />
+            )}
             <Button
               label={t('compose.saveDraft')}
               variant="outline"
               size="small"
               loading={save.isPending}
-              disabled={busy || downloading}
+              disabled={busy || !canSave}
               onPress={() => save.mutate()}
             />
           </View>
@@ -515,6 +553,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     borderBottomWidth: Hairline,
   },
+  encryption: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.oneHalf,
+    borderBottomWidth: Hairline,
+  },
   attachments: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -552,6 +595,7 @@ const styles = StyleSheet.create({
   },
   tools: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: Spacing.two,
     width: '100%',
     maxWidth: ColumnWidth,

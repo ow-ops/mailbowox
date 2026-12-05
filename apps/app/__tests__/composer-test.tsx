@@ -29,6 +29,11 @@ jest.mock('@/mail/forward', () => ({ fetchForwarded: jest.fn() }));
 jest.mock('@/mail/undo-send', () => ({ sendWithUndo: jest.fn() }));
 jest.mock('@/mail/from', () => ({ ...jest.requireActual('@/mail/from'), setLastFrom: jest.fn() }));
 jest.mock('@/mail/store', () => jest.requireActual('../jest/mail-store'));
+const mockOwnKeys: unknown[] = [];
+jest.mock('@/encryption/keys', () => ({
+  useOwnKeys: (email: string) => (email === mockAccount.email ? mockOwnKeys : []),
+  useAllOwnKeys: () => mockOwnKeys,
+}));
 jest.mock('react-native-enriched-html', () => jest.requireActual('../jest/enriched-html'));
 jest.mock('@/utils/kv', () => {
   const items = new Map<string, string>();
@@ -46,6 +51,7 @@ const sender = { account: 'a', address: { name: 'Me', email: 'me@example.org' } 
 beforeEach(() => {
   jest.clearAllMocks();
   delete mockAccount.signature;
+  mockOwnKeys.length = 0;
   jest.requireMock<{ clear: () => void }>('@/utils/kv').clear();
   jest.requireMock<typeof import('../jest/mail-store')>('@/mail/store').store.clear();
 });
@@ -99,6 +105,43 @@ describe('composer', () => {
       }),
       expect.any(Function),
     );
+  });
+
+  it('waits to send encrypted until every recipient has a key, and never turns encryption off itself', async () => {
+    mockOwnKeys.push({ fingerprint: 'OWN', emails: ['me@example.org'] });
+    const { store } = jest.requireMock<typeof import('../jest/mail-store')>('@/mail/store');
+    await store.savePublicKeys([{ armored: '', fingerprint: 'B', emails: ['bob@example.org'], userIds: [], createdAt: 0 }]);
+    const user = userEvent.setup();
+    await renderWithQueries(<Composer sender={sender} recipient={{ email: 'bob@example.org' }} />);
+    const send = () => screen.getByRole('button', { name: 'Send' });
+
+    await user.press(screen.getByRole('button', { name: 'Encrypt' }));
+    expect(await screen.findByText(/Encrypted to every recipient/)).toBeOnTheScreen();
+    expect(send()).toBeEnabled();
+
+    await user.type(screen.getByLabelText('To'), 'carol@example.org,');
+    expect(screen.getByText(/No saved key for carol@example.org/)).toBeOnTheScreen();
+    expect(send()).toBeDisabled();
+
+    await user.press(screen.getByRole('button', { name: 'Encrypt' }));
+    expect(send()).toBeEnabled();
+    await user.press(screen.getByRole('button', { name: 'Encrypt' }));
+    await user.press(screen.getByRole('button', { name: 'Remove carol@example.org' }));
+    await user.press(send());
+
+    await waitFor(() => expect(sendWithUndo).toHaveBeenCalledWith('a', expect.objectContaining({ encrypt: true }), expect.any(Function)));
+  });
+
+  it("encrypts from an alias with the account's key, and to your own address", async () => {
+    mockOwnKeys.push({ fingerprint: 'OWN', emails: ['me@example.org'] });
+    const user = userEvent.setup();
+    const alias = { account: 'a', address: { email: 'hello@example.org' } };
+    await renderWithQueries(<Composer sender={alias} recipient={{ email: 'me@example.org' }} />);
+
+    await user.press(screen.getByRole('button', { name: 'Encrypt' }));
+
+    expect(await screen.findByText(/Encrypted to every recipient/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 
   it('reveals Cc and Bcc on request', async () => {

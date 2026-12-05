@@ -20,6 +20,7 @@ export type LocalDraft = {
   html?: string;
   // Drafts kept before the editor have text instead of html.
   text?: string;
+  encrypt?: boolean;
 };
 
 type Returned = { draft: LocalDraft; attachments: DraftAttachment[] };

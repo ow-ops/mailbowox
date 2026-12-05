@@ -5,7 +5,7 @@
 
 mod common;
 
-use mailbowox_core::{Flags, KnownMessage, MailSession, MessageSummary, build_message};
+use mailbowox_core::{Flags, Keyring, KnownMessage, MailSession, MessageSummary, build_message};
 
 fn known(messages: &[MessageSummary]) -> Vec<KnownMessage> {
     messages
@@ -18,8 +18,11 @@ fn known(messages: &[MessageSummary]) -> Vec<KnownMessage> {
 }
 
 async fn append_to_inbox(session: &MailSession, label: &str) -> u32 {
-    let raw =
-        build_message(common::draft("bob", "alice", &common::unique(label), "x")).expect("build");
+    let raw = build_message(
+        common::draft("bob", "alice", &common::unique(label), "x"),
+        Keyring::default(),
+    )
+    .expect("build");
     session
         .append("INBOX".into(), raw, Flags::default())
         .await
@@ -111,8 +114,11 @@ async fn more_new_messages_than_the_limit_are_reported_as_truncated() {
         .expect("sync");
     let mut appended = Vec::new();
     for _ in 0..3 {
-        let raw = build_message(common::draft("bob", "alice", &common::unique("gap"), "x"))
-            .expect("build");
+        let raw = build_message(
+            common::draft("bob", "alice", &common::unique("gap"), "x"),
+            Keyring::default(),
+        )
+        .expect("build");
         let uid = alice
             .append(mailbox.clone(), raw, Flags::default())
             .await
@@ -157,8 +163,11 @@ async fn fetch_older_pages_back_from_the_oldest_synced_uid() {
     };
     let alice = common::connect("alice").await;
     for _ in 0..4 {
-        let raw = build_message(common::draft("bob", "alice", &common::unique("page"), "x"))
-            .expect("build");
+        let raw = build_message(
+            common::draft("bob", "alice", &common::unique("page"), "x"),
+            Keyring::default(),
+        )
+        .expect("build");
         alice
             .append("Drafts".into(), raw, Flags::default())
             .await

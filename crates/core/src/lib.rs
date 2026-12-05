@@ -54,6 +54,7 @@ pub use transport::{AddrFilter, is_public};
 pub use types::*;
 
 use imap::ImapConn;
+use pgp::Keys;
 use smtp::SmtpConn;
 
 #[cfg(target_arch = "wasm32")]
@@ -189,36 +190,56 @@ pub async fn verify_outgoing(config: AccountConfig) -> Result<(), CoreError> {
 }
 
 /// Submits the draft and returns the raw message, for appending to Sent.
+/// `keyring` holds the sender's keys and the recipients' when it is encrypted.
 #[cfg_attr(not(target_arch = "wasm32"), uniffi::export(async_runtime = "tokio"))]
 #[cfg_attr(target_arch = "wasm32", uniffi::export)]
-pub async fn send_message(config: AccountConfig, draft: Draft) -> Result<Vec<u8>, CoreError> {
-    let raw = compose::build(&draft)?;
-    let recipients: Vec<&str> = [&draft.to, &draft.cc, &draft.bcc]
-        .into_iter()
-        .flatten()
-        .map(|address| address.email.as_str())
-        .collect();
-    if recipients.is_empty() {
+pub async fn send_message(
+    config: AccountConfig,
+    draft: Draft,
+    keyring: Keyring,
+) -> Result<Vec<u8>, CoreError> {
+    let outgoing = compose::outgoing(&draft, &Keys::new(&keyring))?;
+    if outgoing.deliveries.iter().all(|d| d.recipients.is_empty()) {
         return Err(CoreError::invalid("the draft has no recipients"));
     }
 
     let mut smtp = SmtpConn::open(&config.smtp, &config.credentials).await?;
-    smtp.send(&draft.from.email, &recipients, raw.clone())
-        .await?;
+    for (index, delivery) in outgoing.deliveries.iter().enumerate() {
+        let recipients: Vec<&str> = delivery.recipients.iter().map(String::as_str).collect();
+        if let Err(err) = smtp
+            .send(&draft.from.email, &recipients, delivery.raw.clone())
+            .await
+        {
+            if index == 0 {
+                return Err(err);
+            }
+            // An earlier copy went out: sending again would deliver it twice.
+            let left: Vec<&str> = outgoing
+                .deliveries
+                .iter()
+                .skip(index)
+                .flat_map(|d| d.recipients.iter().map(String::as_str))
+                .collect();
+            return Err(CoreError::Unconfirmed {
+                message: format!("not sent to {}: {err}", left.join(", ")),
+            });
+        }
+    }
     // The server took the message when it answered the final dot; a failed QUIT changes nothing about that, and
     // reporting it would send the message again.
     let _ = smtp.quit().await;
-    Ok(raw)
+    Ok(outgoing.sent)
 }
 
-/// Builds the raw message without sending it, for saving drafts.
+/// Builds the raw message without sending it, for saving drafts; an
+/// encrypted one is encrypted to `keyring`'s secret keys only.
 #[uniffi::export]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "UniFFI hands records over by value"
 )]
-pub fn build_message(draft: Draft) -> Result<Vec<u8>, CoreError> {
-    compose::build(&draft)
+pub fn build_message(draft: Draft, keyring: Keyring) -> Result<Vec<u8>, CoreError> {
+    compose::build(&draft, &Keys::new(&keyring))
 }
 
 /// Address book home URL, or `None` when the account has no contact service.

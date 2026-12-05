@@ -39,12 +39,13 @@ proptest! {
             html: None,
             in_reply_to: None,
             references: Vec::new(),
+            encrypt: false,
             attachments: vec![OutgoingAttachment {
                 filename: name.clone(),
                 mime_type: "application/octet-stream".into(),
                 data: data.clone(),
             }],
-        }).unwrap();
+        }, Keyring::default()).unwrap();
 
         let body = message_body(1, &raw, false, &Keyring::default()).unwrap();
         prop_assert_eq!(body.text.as_deref().map(str::trim_end), Some(text.as_str()));

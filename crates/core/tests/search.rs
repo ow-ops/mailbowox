@@ -8,7 +8,7 @@ mod common;
 
 use std::time::Duration;
 
-use mailbowox_core::{Flags, MailSession, build_message};
+use mailbowox_core::{Flags, Keyring, MailSession, build_message};
 
 /// Retries while the server indexes the new message.
 async fn search_until_found(session: &MailSession, query: &str, uid: u32) -> Vec<u32> {
@@ -33,12 +33,10 @@ async fn search_matches_subject_sender_and_body_words() {
     let alice = common::connect("alice").await;
     let word = common::unique("quokka").replace(' ', "");
     let subject = format!("Receipt {word}");
-    let raw = build_message(common::draft(
-        "bob",
-        "alice",
-        &subject,
-        "the parcel left the depot",
-    ))
+    let raw = build_message(
+        common::draft("bob", "alice", &subject, "the parcel left the depot"),
+        Keyring::default(),
+    )
     .expect("build");
     let uid = alice
         .append("INBOX".into(), raw, Flags::default())
@@ -73,8 +71,11 @@ async fn search_lists_newest_first() {
     let word = common::unique("wombat").replace(' ', "");
     let mut uids = Vec::new();
     for n in 0..2 {
-        let raw = build_message(common::draft("bob", "alice", &format!("{word} {n}"), "x"))
-            .expect("build");
+        let raw = build_message(
+            common::draft("bob", "alice", &format!("{word} {n}"), "x"),
+            Keyring::default(),
+        )
+        .expect("build");
         let uid = alice
             .append("INBOX".into(), raw, Flags::default())
             .await

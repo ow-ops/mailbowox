@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { PgpKey } from '@/core';
+import { core, type PgpKey } from '@/core';
 import { mailStore } from '@/mail/store';
 import { queryClient } from '@/utils/query-client';
+
+// What to give out of one of your keys.
+export const publicHalf = (key: PgpKey) =>
+  core.pgpReadPublicKeys(new TextEncoder().encode(key.armored).buffer as ArrayBuffer)[0];
 
 // Correspondents' keys, which check their signatures.
 export const usePublicKeys = () =>

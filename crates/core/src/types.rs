@@ -273,6 +273,10 @@ pub struct Draft {
     pub html: Option<String>,
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
+    /// PGP/MIME: signed, and encrypted to every recipient and to the sender.
+    /// Messages queued before it existed weren't.
+    #[serde(default)]
+    pub encrypt: bool,
     /// Kept in rows of their own by the outbox.
     #[serde(skip)]
     pub attachments: Vec<OutgoingAttachment>,

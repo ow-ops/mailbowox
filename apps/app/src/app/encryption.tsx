@@ -6,7 +6,7 @@ import { useAccounts, type Account } from '@/accounts/store';
 import { Row, Section, SettingsScreen } from '@/components/settings';
 import { core, type PgpKey } from '@/core';
 import { addOwnKeys, formatFingerprint, removeOwnKey, shareKey, useOwnKeys } from '@/encryption/keys';
-import { usePublicKeys } from '@/encryption/public-keys';
+import { publicHalf, usePublicKeys } from '@/encryption/public-keys';
 import { confirmAction } from '@/utils/dialog';
 
 export default function EncryptionScreen() {
@@ -24,8 +24,7 @@ function Encryption({ account }: { account: Account }) {
   });
 
   const sharePublic = (key: PgpKey) => {
-    const [half] = core.pgpReadPublicKeys(new TextEncoder().encode(key.armored).buffer as ArrayBuffer);
-    void shareKey(account.email, half.armored);
+    void shareKey(account.email, publicHalf(key).armored);
   };
   const exportSecret = (key: PgpKey) =>
     confirmAction(t('settings.encryption.exportWarning'), t('settings.encryption.exportSecret'), () => {

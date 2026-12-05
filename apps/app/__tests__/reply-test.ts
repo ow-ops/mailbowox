@@ -83,6 +83,13 @@ describe('replyPrefill', () => {
     expect(replyPrefill(own, body(''), 'reply', OWN, '').to).toEqual([{ email: 'paul@example.com' }]);
   });
 
+  it('answers and forwards encrypted mail encrypted', () => {
+    const decrypted = { ...body('Body'), encryption: 'decrypted' as const };
+    expect(replyPrefill(original, decrypted, 'reply', OWN, '').encrypt).toBe(true);
+    expect(replyPrefill(original, decrypted, 'forward', OWN, '').encrypt).toBe(true);
+    expect(replyPrefill(original, body('Body'), 'reply', OWN, '').encrypt).toBe(false);
+  });
+
   it('keeps the references when the original has no message id', () => {
     const prefill = replyPrefill({ ...original, messageId: undefined }, body(''), 'reply', OWN, '');
     expect(prefill.inReplyTo).toBeUndefined();
@@ -97,6 +104,7 @@ describe('replyPrefill', () => {
       html: '<br><p>Forwarded</p><p>Body</p>',
       references: [],
       attachments: [],
+      encrypt: false,
     });
   });
 

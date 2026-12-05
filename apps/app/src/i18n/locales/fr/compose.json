@@ -33,6 +33,12 @@
   "queued": "Pas de connexion. Ce message sera envoyé dès que vous serez de nouveau en ligne.",
   "unconfirmed": "Il a peut-être déjà été envoyé. Il attend dans la boîte d’envoi que vous le renvoyiez.",
   "draftSaved": "Brouillon enregistré",
+  "encrypt": "Chiffrer",
+  "encryption": {
+    "on": "Chiffré pour chaque destinataire et signé avec votre clé. L’objet n’est pas chiffré.",
+    "noOwnKey": "Ce compte n’a pas de clé OpenPGP. Ajoutez-en une dans ses réglages, ou désactivez le chiffrement.",
+    "keyless": "Aucune clé enregistrée pour {{list}}. Ajoutez leur clé, retirez-les, ou désactivez le chiffrement."
+  },
   "errors": {
     "noDrafts": "Ce compte n’a pas de boîte Brouillons."
   },

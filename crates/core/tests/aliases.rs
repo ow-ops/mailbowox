@@ -1,6 +1,6 @@
 mod common;
 
-use mailbowox_core::{Address, send_message};
+use mailbowox_core::{Address, Keyring, send_message};
 
 #[tokio::test]
 async fn mail_alice_sends_from_her_alias_reaches_bob_from_the_alias() {
@@ -14,7 +14,7 @@ async fn mail_alice_sends_from_her_alias_reaches_bob_from_the_alias() {
         email: "hello@mailbowox.test".to_owned(),
     };
 
-    send_message(common::account("alice"), draft)
+    send_message(common::account("alice"), draft, Keyring::default())
         .await
         .expect("alice sends from her alias");
 
@@ -34,7 +34,7 @@ async fn mail_to_alices_alias_lands_in_her_inbox() {
     let mut draft = common::draft("bob", "alice", &subject, "Hello alias.");
     draft.to[0].email = "hello@mailbowox.test".to_owned();
 
-    send_message(common::account("bob"), draft)
+    send_message(common::account("bob"), draft, Keyring::default())
         .await
         .expect("bob writes to the alias");
 

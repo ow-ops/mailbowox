@@ -31,6 +31,7 @@ const draft: Draft = {
   subject: 'Hello',
   text: 'hello',
   references: [],
+  encrypt: false,
   attachments: [],
 };
 

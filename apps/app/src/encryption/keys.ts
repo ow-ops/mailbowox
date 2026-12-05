@@ -66,6 +66,12 @@ export function useOwnKeys(email: string): PgpKey[] {
   return keysOf(useStore(keysStore), email);
 }
 
+// Every account's: mail between them can be encrypted.
+export function useAllOwnKeys(): PgpKey[] {
+  loaded().catch(() => undefined);
+  return Object.values(useStore(keysStore)).flatMap((entry) => (entry.key ? [entry.key] : []));
+}
+
 export async function addOwnKeys(email: string, keys: PgpKey[]) {
   await loaded();
   const at = Date.now();

@@ -19,9 +19,11 @@ jest.mock('@/accounts/store', () => ({
   accountConfig: async () => ({}),
   getAccount: (id: string) => ({ id }),
 }));
-jest.mock('@/core', () => ({ core: { sendMessage: jest.fn() } }));
+jest.mock('@/core', () => ({ core: { sendMessage: jest.fn(), pgpReadPublicKeys: jest.fn() } }));
+jest.mock('@/encryption/keys', () => ({ secretKeysOf: async () => ['own secret'], getSyncedKeys: jest.fn(async () => ({})) }));
 
-const { core } = jest.requireMock<{ core: { sendMessage: jest.Mock } }>('@/core');
+const { core } = jest.requireMock<{ core: { sendMessage: jest.Mock; pgpReadPublicKeys: jest.Mock } }>('@/core');
+const { getSyncedKeys } = jest.requireMock<{ getSyncedKeys: jest.Mock }>('@/encryption/keys');
 const online = isOnline as jest.Mock;
 
 const draft = (subject: string): Draft => ({
@@ -32,6 +34,7 @@ const draft = (subject: string): Draft => ({
   subject,
   text: 'hello',
   references: [],
+  encrypt: false,
   attachments: [{ filename: 'note.bin', mimeType: 'application/octet-stream', data: new Uint8Array([1, 2, 3]).buffer }],
 });
 
@@ -47,6 +50,7 @@ beforeEach(async () => {
   online.mockReturnValue(true);
   core.sendMessage.mockReset();
   for (const { id } of await store.queuedMessages()) await cancelQueued(id);
+  store.clear();
 });
 
 describe('flushOutbox', () => {
@@ -61,6 +65,32 @@ describe('flushOutbox', () => {
     expect(sent.map((d) => d.subject)).toEqual(['first', 'second']);
     expect(new Uint8Array(sent[0].attachments[0].data)).toEqual(new Uint8Array([1, 2, 3]));
     expect(await subjects()).toEqual([]);
+  });
+
+  it('hands over the keys an encrypted message needs, read when it goes out', async () => {
+    await store.enqueue('a', { ...draft('secret'), encrypt: true, bcc: [{ email: 'Hidden@example.com' }] }, null);
+    await store.enqueue('a', draft('plain'), null);
+    const key = (email: string) => ({ armored: email, fingerprint: email, emails: [email], userIds: [], createdAt: 0 });
+    await store.savePublicKeys([key('you@example.com'), key('hidden@example.com'), key('other@example.com')]);
+    core.sendMessage.mockResolvedValue(new Uint8Array());
+
+    await flushOutbox();
+
+    expect(core.sendMessage.mock.calls.map(([, , keyring]) => keyring)).toEqual([
+      { secret: ['own secret'], public: ['you@example.com', 'hidden@example.com'] },
+      { secret: [], public: [] },
+    ]);
+  });
+
+  it("encrypts to your other accounts with their keys' public halves", async () => {
+    await store.enqueue('a', { ...draft('to myself'), encrypt: true, to: [{ email: 'other@example.com' }] }, null);
+    getSyncedKeys.mockResolvedValueOnce({ F: { account: 'other@example.com', updatedAt: 1, key: { armored: 'secret' } } });
+    core.pgpReadPublicKeys.mockReturnValue([{ armored: 'public half', emails: ['other@example.com'] }]);
+    core.sendMessage.mockResolvedValue(new Uint8Array());
+
+    await flushOutbox();
+
+    expect(core.sendMessage.mock.lastCall[2]).toEqual({ secret: ['own secret'], public: ['public half'] });
   });
 
   it('keeps everything queued when the connection drops mid-run', async () => {

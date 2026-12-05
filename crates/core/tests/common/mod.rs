@@ -12,8 +12,8 @@ use std::{
 };
 
 use mailbowox_core::{
-    AccountConfig, Address, AuthMethod, Credentials, Draft, MailSession, MessageSummary, Security,
-    ServerConfig, send_message,
+    AccountConfig, Address, AuthMethod, Credentials, Draft, Keyring, MailSession, MessageSummary,
+    Security, ServerConfig, send_message,
 };
 
 pub(crate) const PASSWORD: &str = "mailbowox-dev";
@@ -105,14 +105,19 @@ pub(crate) fn draft(from: &str, to: &str, subject: &str, text: &str) -> Draft {
         html: None,
         in_reply_to: None,
         references: Vec::new(),
+        encrypt: false,
         attachments: Vec::new(),
     }
 }
 
 pub(crate) async fn bob_sends_alice(subject: &str, text: &str) -> Vec<u8> {
-    send_message(account("bob"), draft("bob", "alice", subject, text))
-        .await
-        .expect("bob sends to alice")
+    send_message(
+        account("bob"),
+        draft("bob", "alice", subject, text),
+        Keyring::default(),
+    )
+    .await
+    .expect("bob sends to alice")
 }
 
 /// Syncs `mailbox` from scratch until a message with `subject` shows up.

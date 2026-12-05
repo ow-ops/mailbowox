@@ -6,12 +6,12 @@ use std::io::Cursor;
 use pgp::{
     composed::{
         ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, DetachedSignature,
-        EncryptionCaps, KeyType, Message, PublicOrSecret, SecretKeyParamsBuilder, SignedPublicKey,
-        SignedPublicSubKey, SignedSecretKey, SubkeyParamsBuilder, TheRing,
+        EncryptionCaps, KeyType, Message, MessageBuilder, PublicOrSecret, SecretKeyParamsBuilder,
+        SignedPublicKey, SignedPublicSubKey, SignedSecretKey, SubkeyParamsBuilder, TheRing,
     },
-    crypto::ecc_curve::ECCCurve,
-    packet::Signature,
-    types::{KeyDetails, Password, VerifyingKey},
+    crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
+    packet::{KeyFlags, Signature},
+    types::{KeyDetails, Password, SigningKey, VerifyingKey},
 };
 use rand::rngs::OsRng;
 
@@ -24,18 +24,22 @@ use crate::{
 /// it was imported.
 pub(crate) struct Keys {
     secret: Vec<SignedSecretKey>,
+    /// The public halves of `secret`.
+    own: Vec<SignedPublicKey>,
     public: Vec<SignedPublicKey>,
 }
 
 impl Keys {
     pub(crate) fn new(keyring: &Keyring) -> Self {
+        let secret: Vec<SignedSecretKey> = keyring
+            .secret
+            .iter()
+            .filter_map(|armored| SignedSecretKey::from_string(armored).ok())
+            .map(|(key, _)| key)
+            .collect();
         Self {
-            secret: keyring
-                .secret
-                .iter()
-                .filter_map(|armored| SignedSecretKey::from_string(armored).ok())
-                .map(|(key, _)| key)
-                .collect(),
+            own: secret.iter().map(SignedSecretKey::to_public_key).collect(),
+            secret,
             public: keyring
                 .public
                 .iter()
@@ -45,12 +49,31 @@ impl Keys {
         }
     }
 
-    /// Others' keys, then the account's own, which sign what it sent.
-    fn signers(&self) -> impl Iterator<Item = SignedPublicKey> + '_ {
-        self.public
-            .iter()
-            .cloned()
-            .chain(self.secret.iter().map(SignedSecretKey::to_public_key))
+    /// Others' keys, then the account's own, which sign what it sent and
+    /// open what it sends itself.
+    fn known(&self) -> impl Iterator<Item = &SignedPublicKey> {
+        self.public.iter().chain(&self.own)
+    }
+
+    /// Every saved key of each address: whichever the recipient still holds
+    /// opens the message.
+    pub(crate) fn recipients<'e>(
+        &self,
+        addresses: impl IntoIterator<Item = &'e str>,
+    ) -> Result<Vec<&SignedPublicKey>, CoreError> {
+        let mut found = Vec::new();
+        for address in addresses {
+            let address = address.to_lowercase();
+            let before = found.len();
+            found.extend(
+                self.known()
+                    .filter(|key| emails(key).any(|named| named == address)),
+            );
+            if found.len() == before {
+                return Err(CoreError::invalid(format!("no OpenPGP key for {address}")));
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -196,6 +219,88 @@ pub(crate) fn decrypt(
     Some((plaintext, signature))
 }
 
+/// `content` signed by the account's key and encrypted to `recipients` and to
+/// the account's own keys, so its Sent copy opens too. Armored, with the CRLF
+/// line ends mail needs. SEIPD v1, which every OpenPGP program reads.
+pub(crate) fn encrypt(
+    content: Vec<u8>,
+    recipients: &[&SignedPublicKey],
+    keys: &Keys,
+) -> Result<String, CoreError> {
+    let signer = keys
+        .secret
+        .first()
+        .ok_or_else(|| CoreError::invalid("the sender has no OpenPGP key"))?;
+    // A key named twice, such as the sender's when they wrote to themselves, is encrypted to once.
+    let mut to: Vec<&SignedPublicKey> = Vec::new();
+    for key in recipients.iter().copied().chain(&keys.own) {
+        if !to
+            .iter()
+            .any(|known| known.fingerprint() == key.fingerprint())
+        {
+            to.push(key);
+        }
+    }
+    let mut builder =
+        MessageBuilder::from_bytes("", content).seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
+    for key in to {
+        let mut parts = encryption_parts(key).peekable();
+        if parts.peek().is_none() {
+            return Err(CoreError::invalid(format!(
+                "the key {:X} can't be encrypted to",
+                key.fingerprint()
+            )));
+        }
+        for part in parts {
+            match part {
+                Component::Primary(key) => builder.encrypt_to_key(OsRng, key),
+                Component::Subkey(key) => builder.encrypt_to_key(OsRng, key),
+            }
+            .map_err(CoreError::protocol)?;
+        }
+    }
+    builder.sign(
+        signing_part(signer),
+        Password::empty(),
+        HashAlgorithm::Sha256,
+    );
+    let armored = builder
+        .to_armored_string(OsRng, ArmorOptions::default())
+        .map_err(CoreError::protocol)?;
+    Ok(armored.replace('\n', "\r\n"))
+}
+
+/// The subkeys flagged to take encrypted mail, else the primary key when it is.
+fn encryption_parts(key: &SignedPublicKey) -> impl Iterator<Item = Component<'_>> {
+    let takes = |flags: KeyFlags| flags.encrypt_comms() || flags.encrypt_storage();
+    let subkeys: Vec<Component<'_>> = key
+        .public_subkeys
+        .iter()
+        .filter(|subkey| subkey.signatures.iter().any(|sig| takes(sig.key_flags())))
+        .map(Component::Subkey)
+        .collect();
+    let primary = subkeys.is_empty()
+        && key
+            .details
+            .users
+            .iter()
+            .flat_map(|user| &user.signatures)
+            .any(|sig| takes(sig.key_flags()));
+    subkeys
+        .into_iter()
+        .chain(primary.then_some(Component::Primary(key)))
+}
+
+/// A subkey flagged for signing, else the primary key, which certifies and
+/// most often signs.
+fn signing_part(key: &SignedSecretKey) -> &dyn SigningKey {
+    let primary: &dyn SigningKey = &key.primary_key;
+    key.secret_subkeys
+        .iter()
+        .find(|subkey| subkey.signatures.iter().any(|sig| sig.key_flags().sign()))
+        .map_or(primary, |subkey| &subkey.key)
+}
+
 /// A detached signature (`application/pgp-signature`) over `content`.
 pub(crate) fn verify_detached(
     content: &[u8],
@@ -265,8 +370,8 @@ fn check(
                 || signature.issuer_key_id().contains(&&key.legacy_key_id())
         })
     };
-    for key in keys.signers() {
-        let components = std::iter::once(Component::Primary(&key))
+    for key in keys.known() {
+        let components = std::iter::once(Component::Primary(key))
             .chain(key.public_subkeys.iter().map(Component::Subkey));
         for component in components {
             if !issued_by(component.dyn_key()) {
@@ -274,7 +379,7 @@ fn check(
             }
             let status = if !verify(component) {
                 SignatureStatus::Invalid
-            } else if emails(&key).any(|email| email == sender) {
+            } else if emails(key).any(|email| email == sender) {
                 SignatureStatus::Valid
             } else {
                 SignatureStatus::OtherSigner
