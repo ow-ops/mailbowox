@@ -40,23 +40,23 @@ uuid = { version = "1.18.1", features = ["v4"] }
 web-time = "1.1.0"
 webpki-roots = "1.0.12"
 percent-encoding = "2.3.2"
-pgp = "0.21.1"
+pgp = "0.22.0"
 # rPGP takes its random numbers through rand 0.8.
-rand = { version = "0.8.6", default-features = false, features = ["getrandom"] }
+rand = { version = "0.10.0", default-features = false, features = ["getrandom"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
 # S/MIME. The ciphers, rsa and the digests are the versions rPGP uses. cms 0.3 reads the BER that mail clients
 # write; 0.2 reads DER only.
-aes = "0.8.4"
-aes-gcm = "0.10.3"
-cbc = { version = "0.1.2", features = ["alloc"] }
+aes = "0.9.0"
+aes-gcm = "0.11.0"
+cbc = { version = "0.2.0", features = ["alloc"] }
 cms = { version = "=0.3.0-rc.2", default-features = false, features = ["std"] }
 der = { version = "0.8.3", features = ["alloc", "ber", "derive", "oid"] }
-des = "0.8.1"
+des = "0.9.0"
 p12-keystore = "0.4.1"
-rsa = "0.9.10"
+rsa = "0.10.0"
 webpki = { package = "rustls-webpki", version = "0.103.17", default-features = false, features = ["ring", "std"] }
-sha1 = "0.10.7"
-sha2 = { version = "0.10.9", features = ["oid"] }
+sha1 = "0.11.0"
+sha2 = { version = "0.11.0", features = ["oid"] }
 regex-lite = "0.1.9"
 
 
@@ -67,7 +67,7 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 gloo-net = { version = "0.8.0", default-features = false, features = ["json", "websocket", "io-util"] }
 gloo-timers = { version = "0.4.1", features = ["futures"] }
 hex = "0.4.3"
-pgp = { version = "0.21.1", features = ["wasm"] }
+pgp = { version = "0.22.0", features = ["wasm"] }
 # Nothing installs a logger on the web, so compile the log calls out.
 log = { version = "0.4.35", features = ["release_max_level_off"] }
 ring = { version = "0.17.14", features = ["wasm32_unknown_unknown_js"] }
@@ -79,7 +79,7 @@ uuid = { version = "1.18.1", features = ["js"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mailbowox-sql = { path = "../sql", features = ["engine"] }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 tokio = { version = "1.48.0", features = ["rt-multi-thread", "net", "time", "macros", "sync"] }
 tokio-happy-eyeballs = "0.1.0"
 uniffi = { version = "=0.31", features = ["tokio"] }

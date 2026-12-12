@@ -10,12 +10,12 @@ engine = ["dep:rusqlite"]
 
 [dependencies]
 # The SQLite build is the consumer's choice: bundled natively, sqlite-wasm-rs in the web worker.
-rusqlite = { version = "0.43.0", default-features = false, features = ["cache"], optional = true }
+rusqlite = { version = "0.44.0", default-features = false, features = ["cache"], optional = true }
 rmp-serde = "1.3.1"
 serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 
 [lints]
 workspace = true
