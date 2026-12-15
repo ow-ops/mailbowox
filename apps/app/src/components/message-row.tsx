@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: Hairline,
   },
   gutter: {
-    width: Spacing.five - Spacing.half,
+    width: Spacing.four,
     alignItems: 'center',
     paddingTop: 6,
   },
