@@ -5,10 +5,12 @@ use std::{borrow::Cow, error::Error, sync::OnceLock, time::Duration};
 
 use aes_gcm::{
     AesGcm, KeyInit,
-    aead::{Aead, AeadCore, Payload, consts::U12, generic_array::GenericArray},
+    aead::{Aead, Nonce, Payload, consts::U12},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use cbc::cipher::{BlockCipher, BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use cbc::cipher::{
+    BlockCipherDecrypt, BlockModeDecrypt, BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7,
+};
 use cms::{
     authenveloped_data::AuthEnvelopedData,
     cert::{
@@ -513,13 +515,13 @@ fn decrypt(content: &Any, keys: &Keys) -> Option<(Vec<u8>, bool)> {
     Some((plaintext, true))
 }
 
-fn cbc<C: BlockCipher + BlockDecryptMut>(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>>
+fn cbc<C: BlockCipherDecrypt>(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>>
 where
     cbc::Decryptor<C>: KeyIvInit,
 {
     cbc::Decryptor::<C>::new_from_slices(key, iv)
         .ok()?
-        .decrypt_padded_vec_mut::<Pkcs7>(data)
+        .decrypt_padded_vec::<Pkcs7>(data)
         .ok()
 }
 
@@ -557,8 +559,7 @@ fn decrypt_authenticated(content: &Any, keys: &Keys) -> Option<(Vec<u8>, bool)> 
 }
 
 fn aead<A: Aead + KeyInit>(key: &[u8], nonce: &[u8], payload: Payload<'_, '_>) -> Option<Vec<u8>> {
-    let nonce =
-        GenericArray::<u8, <A as AeadCore>::NonceSize>::from_exact_iter(nonce.iter().copied())?;
+    let nonce = Nonce::<A>::try_from(nonce).ok()?;
     A::new_from_slice(key).ok()?.decrypt(&nonce, payload).ok()
 }
 
@@ -966,7 +967,7 @@ pub(crate) fn encrypt(
     OsRng.fill_bytes(&mut key);
     OsRng.fill_bytes(&mut iv);
     let ciphertext = cbc::Encryptor::<aes::Aes256>::new_from_slices(&key, &iv)?
-        .encrypt_padded_vec_mut::<Pkcs7>(content);
+        .encrypt_padded_vec::<Pkcs7>(content);
     // A certificate named twice, such as the sender's when they wrote to themselves, is encrypted to once.
     let mut to: Vec<&Certificate> = Vec::new();
     for certificate in recipients
