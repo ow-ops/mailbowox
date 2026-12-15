@@ -290,9 +290,11 @@ pub(crate) fn decrypt(
     }
     let plaintext = message.as_data_vec().ok()?;
     let signature = match &message {
-        Message::Signed { reader, .. } => Some(check(reader.signature(0), keys, sender, |key| {
-            message.verify(key.dyn_key()).is_ok()
-        })),
+        Message::Signed { reader, .. } => {
+            Some(check(reader.signature(0).ok()?, keys, sender, |key| {
+                message.verify(key.dyn_key()).is_ok()
+            }))
+        }
         _ => None,
     };
     Some((plaintext, signature))

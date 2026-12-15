@@ -37,6 +37,10 @@ fn client_config() -> Arc<ClientConfig> {
             let roots = RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
+            #[expect(
+                deprecated,
+                reason = "the TLS stack is built on ring, which has no post-quantum key exchange"
+            )]
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let config = ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
@@ -300,6 +304,7 @@ mod tests {
         let rcgen::CertifiedKey { cert, signing_key } =
             rcgen::generate_simple_self_signed(names).expect("certificate");
         let key = PrivateKeyDer::Pkcs8(signing_key.serialize_der().into());
+        #[expect(deprecated, reason = "the same ring provider as the client")]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let mut roots = RootCertStore::empty();
         roots.add(cert.der().clone()).expect("root");

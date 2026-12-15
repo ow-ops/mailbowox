@@ -17,6 +17,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     // The core brings rustls's ring provider and reqwest its aws-lc-rs one, so rustls cannot
     // pick a default by itself.
+    #[expect(
+        deprecated,
+        reason = "the core's TLS is built on ring, which has no post-quantum key exchange"
+    )]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let config = Config::from_env()?;
     let roles = config.roles;
