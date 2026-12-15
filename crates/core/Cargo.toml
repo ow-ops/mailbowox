@@ -26,14 +26,14 @@ io-webdav = { version = "0.14.0", default-features = false, features = ["client"
 mailbowox-sql = { path = "../sql" }
 mail-builder = { version = "2.0.1", default-features = false }
 mail-parser = { version = "1.0.1", features = ["full_encoding"] }
-rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "ring", "logging"] }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "logging"] }
 secrecy = "0.10.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
 unicode-normalization = "0.1.26"
 tokio = { version = "1.48.0", features = ["io-util"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"] }
 uniffi = "=0.31"
 url = "2.5.7"
 uuid = { version = "1.18.1", features = ["v4"] }
@@ -69,6 +69,7 @@ pgp = { version = "0.22.0", features = ["wasm"] }
 # Nothing installs a logger on the web, so compile the log calls out.
 log = { version = "0.4.35", features = ["release_max_level_off"] }
 ring = { version = "0.17.14", features = ["wasm32_unknown_unknown_js"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring"] }
 rustls-pki-types = { version = "1.16.0", features = ["web"] }
 tokio-util = { version = "0.7.20", features = ["compat"] }
 uniffi = { version = "=0.31", features = ["wasm-unstable-single-threaded"] }
@@ -77,6 +78,7 @@ uuid = { version = "1.18.1", features = ["js"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mailbowox-sql = { path = "../sql", features = ["engine"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs"] }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
 tokio = { version = "1.48.0", features = ["rt-multi-thread", "net", "time", "macros", "sync"] }
 tokio-happy-eyeballs = "0.1.0"

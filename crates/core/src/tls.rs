@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
+use rustls::{ClientConfig, RootCertStore, crypto::CryptoProvider, pki_types::ServerName};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_rustls::{TlsConnector, client::TlsStream};
 
@@ -26,9 +26,21 @@ pub(crate) const GREETING_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 const WRITE_CHUNK: usize = 64 * 1024;
 
+/// aws-lc-rs offers the hybrid X25519MLKEM768 key exchange first.
+#[cfg(not(target_arch = "wasm32"))]
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn provider() -> Arc<CryptoProvider> {
+    #[expect(deprecated, reason = "aws-lc-rs does not build for the web")]
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 #[expect(
     clippy::expect_used,
-    reason = "ring supports the default protocol versions"
+    reason = "every provider supports the default protocol versions"
 )]
 fn client_config() -> Arc<ClientConfig> {
     static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
@@ -37,14 +49,9 @@ fn client_config() -> Arc<ClientConfig> {
             let roots = RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            #[expect(
-                deprecated,
-                reason = "the TLS stack is built on ring, which has no post-quantum key exchange"
-            )]
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
-            let config = ClientConfig::builder_with_provider(provider)
+            let config = ClientConfig::builder_with_provider(provider())
                 .with_safe_default_protocol_versions()
-                .expect("ring supports the default protocol versions")
+                .expect("every provider supports the default protocol versions")
                 .with_root_certificates(roots)
                 .with_no_client_auth();
             Arc::new(config)
@@ -207,13 +214,13 @@ mod tests {
     };
 
     use rustls::{
-        ClientConfig, RootCertStore, ServerConfig as TlsServerConfig, ServerConnection,
+        ClientConfig, NamedGroup, RootCertStore, ServerConfig as TlsServerConfig, ServerConnection,
         StreamOwned, pki_types::PrivateKeyDer,
     };
     use tokio::{io::AsyncReadExt, net::TcpListener};
     use web_time::Instant;
 
-    use super::{GREETING_TIMEOUT, SecureStream};
+    use super::{GREETING_TIMEOUT, SecureStream, provider};
     use crate::{
         error::{CoreError, TlsFailure},
         imap::ImapConn,
@@ -253,6 +260,12 @@ mod tests {
             elapsed >= GREETING_TIMEOUT && elapsed < GREETING_TIMEOUT + Duration::from_secs(5),
             "{elapsed:?}"
         );
+    }
+
+    #[test]
+    fn offers_the_post_quantum_key_exchange_first() {
+        let first = provider().kx_groups.first().map(|group| group.name());
+        assert_eq!(first, Some(NamedGroup::X25519MLKEM768));
     }
 
     #[tokio::test]
@@ -304,8 +317,7 @@ mod tests {
         let rcgen::CertifiedKey { cert, signing_key } =
             rcgen::generate_simple_self_signed(names).expect("certificate");
         let key = PrivateKeyDer::Pkcs8(signing_key.serialize_der().into());
-        #[expect(deprecated, reason = "the same ring provider as the client")]
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = provider();
         let mut roots = RootCertStore::empty();
         roots.add(cert.der().clone()).expect("root");
         let client = ClientConfig::builder_with_provider(provider.clone())

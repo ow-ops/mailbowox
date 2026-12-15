@@ -15,13 +15,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .from_env_lossy(),
         )
         .init();
-    // The core brings rustls's ring provider and reqwest its aws-lc-rs one, so rustls cannot
-    // pick a default by itself.
-    #[expect(
-        deprecated,
-        reason = "the core's TLS is built on ring, which has no post-quantum key exchange"
-    )]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // gcp_auth brings rustls's ring provider next to aws-lc-rs, so rustls cannot pick a default by
+    // itself. aws-lc-rs offers the hybrid X25519MLKEM768 key exchange.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config = Config::from_env()?;
     let roles = config.roles;
     if roles.relay && config.tokens.is_empty() {
