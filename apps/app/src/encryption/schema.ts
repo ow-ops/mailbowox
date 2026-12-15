@@ -6,6 +6,8 @@ const keySchema = v.looseObject({
   emails: v.array(v.string()),
   userIds: v.array(v.string()),
   createdAt: v.number(),
+  // Keys saved before it existed.
+  postQuantum: v.optional(v.boolean(), false),
 });
 
 // A removed key stays as an entry with no key, so the removal outlives older copies on other devices.

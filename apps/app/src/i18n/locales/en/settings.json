@@ -391,6 +391,8 @@
     },
     "exportSecret": "Export secret key",
     "exportWarning": "Whoever holds this file can read all mail encrypted to you and sign as you. It isn't protected by a passphrase: keep it somewhere safe.",
+    "addPostQuantum": "Add post-quantum encryption",
+    "addPostQuantumWarning": "Mail encrypted to this key will also resist future quantum computers, from apps that support it. Your other devices need the updated key: with sync on they get it, otherwise import it there again, or they won't open such mail. Share your public key again so your contacts get it.",
     "remove": "Remove key",
     "removeWarning": "Mail encrypted to this key won't open on any of your devices anymore. Export it first to keep it.",
     "removeOther": "Remove the key of {{name}}? Their signatures can no longer be checked.",

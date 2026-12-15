@@ -9,7 +9,7 @@ import { addOwnKeys } from '@/encryption/keys';
 import { renderWithQueries } from '../jest/render';
 
 const CODE = '1742-0185-6197-1303-7016-8412-3581-4441-0597';
-const PGP: Key = { armored: '-----BEGIN PGP PRIVATE KEY BLOCK-----', fingerprint: 'OWN', userIds: [], emails: [], createdAt: 0 };
+const PGP: Key = { armored: '-----BEGIN PGP PRIVATE KEY BLOCK-----', fingerprint: 'OWN', userIds: [], emails: [], createdAt: 0, postQuantum: false };
 const mockAccount = { id: 'a', email: 'me@example.org', displayName: 'Me', autocrypt: 'mutual' };
 const mockOwnKeys: Key[] = [];
 const mockSession = { findSetupMessage: jest.fn() };

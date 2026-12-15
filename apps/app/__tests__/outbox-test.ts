@@ -75,7 +75,7 @@ describe('flushOutbox', () => {
   it('hands over the keys an encrypted message needs, read when it goes out', async () => {
     await store.enqueue('a', { ...draft('secret'), encrypt: true, bcc: [{ email: 'Hidden@example.com' }] }, null);
     await store.enqueue('a', draft('plain'), null);
-    const key = (email: string) => ({ armored: email, fingerprint: email, emails: [email], userIds: [], createdAt: 0 });
+    const key = (email: string) => ({ armored: email, fingerprint: email, emails: [email], userIds: [], createdAt: 0, postQuantum: false });
     await store.savePublicKeys([key('you@example.com'), key('hidden@example.com'), key('other@example.com')]);
     core.sendMessage.mockResolvedValue(new Uint8Array());
 

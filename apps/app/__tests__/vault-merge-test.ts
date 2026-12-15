@@ -89,7 +89,7 @@ describe('mergeDocuments', () => {
   });
 
   it('takes the newest change per key, so a removal on one device outlives an older copy on another', () => {
-    const key = (fingerprint: string) => ({ armored: '', fingerprint, emails: ['a@x'], userIds: [], createdAt: 0 });
+    const key = (fingerprint: string) => ({ armored: '', fingerprint, emails: ['a@x'], userIds: [], createdAt: 0, postQuantum: false });
     const local = { ...doc({}), keys: { A: { account: 'a@x', updatedAt: 3, key: null }, B: { account: 'a@x', updatedAt: 1, key: key('B') } } };
     const remote = { ...doc({}), keys: { A: { account: 'a@x', updatedAt: 2, key: key('A') }, C: { account: 'a@x', updatedAt: 1, key: key('C') } } };
     const { document, changed } = mergeDocuments(local, remote);

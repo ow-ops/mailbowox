@@ -111,6 +111,16 @@ pub fn pgp_generate_key(name: String, email: String) -> Result<Key, CoreError> {
     }
 }
 
+/// The OpenPGP secret key with an ML-KEM subkey added; as it was when it has one.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands strings over by value"
+)]
+pub fn pgp_add_post_quantum_subkey(armored: String) -> Result<Key, CoreError> {
+    pgp::add_post_quantum(&armored)
+}
+
 /// The secret keys in an exported file, freed of their passphrase: OpenPGP,
 /// armored or binary, or an S/MIME key with its certificates, in PKCS #12 or
 /// PEM. `Auth` when one is protected and `passphrase` doesn't open it.

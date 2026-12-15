@@ -310,6 +310,7 @@ export const core = explainErrors<Core>({
   deleteContact: (config, href, etag) => native.deleteContact(toConfig(config), href, etag),
   unsubscribeOneClick: (url) => native.unsubscribeOneClick(url),
   pgpGenerateKey: (name, email) => fromKey(native.pgpGenerateKey(name, email)),
+  pgpAddPostQuantumSubkey: (armored) => fromKey(native.pgpAddPostQuantumSubkey(armored)),
   importSecretKeys: (data, passphrase) => native.importSecretKeys(data, passphrase).map(fromKey),
   sendSetupMessage: (config, keyring, prefer) =>
     native.sendSetupMessage(toConfig(config), keyring, native.PreferEncrypt[capitalize(prefer)]),

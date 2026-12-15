@@ -377,6 +377,7 @@ fn info(armored: String, certificate: &Certificate) -> Result<Key, CoreError> {
         user_ids: vec![name],
         created_at: i64::try_from(tbs.validity().not_before.to_unix_duration().as_secs())
             .unwrap_or_default(),
+        post_quantum: false,
     })
 }
 

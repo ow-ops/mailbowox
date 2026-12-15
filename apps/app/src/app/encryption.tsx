@@ -35,6 +35,9 @@ function Encryption({ account }: { account: Account }) {
   const create = useMutation({
     mutationFn: () => addOwnKeys(account.email, [core.pgpGenerateKey(account.displayName, account.email)]),
   });
+  const addPostQuantum = useMutation({
+    mutationFn: (key: Key) => addOwnKeys(account.email, [core.pgpAddPostQuantumSubkey(key.armored)]),
+  });
   // The Setup Code lives on this screen only: never stored, and gone once dismissed.
   const [setupCode, setSetupCode] = useState<string>();
   const sendSetup = useMutation({
@@ -67,6 +70,17 @@ function Encryption({ account }: { account: Account }) {
           title={key.userIds[0] ?? account.email}
           footer={`${t(`settings.encryption.kind.${keyKind(key)}`)} · ${formatFingerprint(key.fingerprint)}`}>
           <Row title={t(`settings.encryption.sharePublic.${keyKind(key)}`)} onPress={() => sharePublic(key)} />
+          {isOpenPgp(key) && !key.postQuantum && (
+            <Row
+              title={t('settings.encryption.addPostQuantum')}
+              loading={addPostQuantum.isPending && addPostQuantum.variables === key}
+              onPress={() =>
+                confirmAction(t('settings.encryption.addPostQuantumWarning'), t('settings.encryption.addPostQuantum'), () =>
+                  addPostQuantum.mutate(key),
+                )
+              }
+            />
+          )}
           <Row title={t('settings.encryption.exportSecret')} onPress={() => exportSecret(key)} />
           <Row title={t('settings.encryption.remove')} destructive onPress={() => remove(key)} />
         </Section>

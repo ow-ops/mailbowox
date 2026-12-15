@@ -241,6 +241,7 @@ export interface Core {
   deleteContact(config: AccountConfig, href: string, etag: string | undefined): Promise<void>;
   unsubscribeOneClick(url: string): Promise<void>;
   pgpGenerateKey(name: string, email: string): Key;
+  pgpAddPostQuantumSubkey(armored: string): Key;
   importSecretKeys(data: ArrayBuffer, passphrase: string): Key[];
   readPublicKeys(data: ArrayBuffer): Key[];
   openStore(path: string): Promise<MailStore>;

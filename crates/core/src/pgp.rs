@@ -8,13 +8,16 @@ use pgp::{
     composed::{
         ArmorOptions, CleartextSignedMessage, DecryptionOptions, Deserializable, DetachedSignature,
         EncryptionCaps, KeyType, Message, MessageBuilder, PublicOrSecret, SecretKeyParamsBuilder,
-        SignedKeyDetails, SignedPublicKey, SignedPublicSubKey, SignedSecretKey,
+        SignedKeyDetails, SignedPublicKey, SignedPublicSubKey, SignedSecretKey, SignedSecretSubKey,
         SubkeyParamsBuilder, TheRing,
     },
-    crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    packet::{KeyFlags, Signature},
+    crypto::{
+        ecc_curve::ECCCurve, hash::HashAlgorithm, public_key::PublicKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm,
+    },
+    packet::{KeyFlags, PublicSubkey, SecretSubkey, Signature},
     ser::Serialize,
-    types::{KeyDetails, Password, SignedUser, SigningKey, StringToKey, VerifyingKey},
+    types::{KeyDetails, Password, SignedUser, SigningKey, StringToKey, Timestamp, VerifyingKey},
 };
 use rand::rngs::OsRng;
 
@@ -114,7 +117,8 @@ impl Keys {
 
 /// `key` as Autocrypt sends it, binary: the primary key, the user ID naming
 /// `address` (else the first) and a subkey that takes encrypted mail, each
-/// with its newest signature. `None` without such a subkey.
+/// with its newest signature. `None` without such a subkey. Autocrypt carries
+/// one subkey: a classical one when there is, which every client reads.
 fn minimal(key: &SignedPublicKey, address: &str) -> Option<Vec<u8>> {
     let address = address.to_lowercase();
     let users = &key.details.users;
@@ -122,12 +126,9 @@ fn minimal(key: &SignedPublicKey, address: &str) -> Option<Vec<u8>> {
         .iter()
         .find(|user| user.id.as_str().and_then(email).as_ref() == Some(&address))
         .or_else(|| users.first())?;
-    let subkey = key.public_subkeys.iter().find(|subkey| {
-        subkey
-            .signatures
-            .iter()
-            .any(|sig| takes_mail(&sig.key_flags()))
-    })?;
+    let subkey = mail_subkeys(key)
+        .find(|subkey| !is_post_quantum(subkey))
+        .or_else(|| mail_subkeys(key).next())?;
     let newest = |signatures: &[Signature]| {
         signatures
             .iter()
@@ -157,23 +158,72 @@ fn minimal(key: &SignedPublicKey, address: &str) -> Option<Vec<u8>> {
 }
 
 /// A new key for `user_id` (`Name <address>`): Ed25519 to certify and sign,
-/// X25519 to encrypt to. Version 4, which every OpenPGP program reads.
+/// X25519 and ML-KEM-768+X25519 to encrypt to. Version 4, which every OpenPGP
+/// program reads; the X25519 subkey is for those without ML-KEM. AES-256
+/// listed, as RFC 9980 asks of keys with ML-KEM.
 pub(crate) fn generate(user_id: &str) -> Result<Key, CoreError> {
-    let encryption = SubkeyParamsBuilder::default()
-        .key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
-        .can_encrypt(EncryptionCaps::All)
-        .build()
-        .map_err(CoreError::protocol)?;
+    let encryption = |key_type| {
+        SubkeyParamsBuilder::default()
+            .key_type(key_type)
+            .can_encrypt(EncryptionCaps::All)
+            .build()
+            .map_err(CoreError::protocol)
+    };
     let key = SecretKeyParamsBuilder::default()
         .key_type(KeyType::Ed25519Legacy)
         .can_certify(true)
         .can_sign(true)
         .primary_user_id(user_id.into())
-        .subkeys(vec![encryption])
+        .preferred_symmetric_algorithms(vec![SymmetricKeyAlgorithm::AES256].into())
+        .subkeys(vec![
+            encryption(KeyType::ECDH(ECCCurve::Curve25519Legacy))?,
+            encryption(KeyType::MlKem768X25519)?,
+        ])
         .build()
         .map_err(CoreError::protocol)?
         .generate(OsRng)
         .map_err(CoreError::protocol)?;
+    secret_key(&key)
+}
+
+/// The secret key `armored` with an ML-KEM-768+X25519 subkey to encrypt to,
+/// which RFC 9980 allows on version 4 keys too; as it was when it has one.
+/// Its fingerprint stays.
+pub(crate) fn add_post_quantum(armored: &str) -> Result<Key, CoreError> {
+    let (mut key, _) = SignedSecretKey::from_string(armored).map_err(CoreError::invalid)?;
+    if mail_subkeys(&key.to_public_key()).any(is_post_quantum) {
+        return secret_key(&key);
+    }
+    let (public_params, secret_params) = KeyType::MlKem768X25519
+        .generate(OsRng)
+        .map_err(CoreError::protocol)?;
+    let subkey = SecretSubkey::new(
+        PublicSubkey::new(
+            key.primary_key.version(),
+            PublicKeyAlgorithm::MlKem768X25519,
+            Timestamp::now(),
+            None,
+            public_params,
+        )
+        .map_err(CoreError::protocol)?,
+        secret_params,
+    )
+    .map_err(CoreError::protocol)?;
+    let mut flags = KeyFlags::default();
+    flags.set_encrypt_comms(true);
+    flags.set_encrypt_storage(true);
+    let binding = subkey
+        .sign(
+            OsRng,
+            &key.primary_key,
+            key.primary_key.public_key(),
+            &Password::empty(),
+            flags,
+            None,
+        )
+        .map_err(CoreError::protocol)?;
+    key.secret_subkeys
+        .push(SignedSecretSubKey::new(subkey, vec![binding]));
     secret_key(&key)
 }
 
@@ -252,6 +302,7 @@ fn public_key(key: &SignedPublicKey) -> Result<Key, CoreError> {
         emails: emails(key).collect(),
         user_ids,
         created_at: i64::from(key.created_at().as_secs()),
+        post_quantum: mail_subkeys(key).any(is_post_quantum),
     })
 }
 
@@ -404,17 +455,29 @@ fn takes_mail(flags: &KeyFlags) -> bool {
     flags.encrypt_comms() || flags.encrypt_storage()
 }
 
-/// The subkeys flagged to take encrypted mail, else the primary key when it is.
+fn mail_subkeys(key: &SignedPublicKey) -> impl Iterator<Item = &SignedPublicSubKey> {
+    key.public_subkeys.iter().filter(|subkey| {
+        subkey
+            .signatures
+            .iter()
+            .any(|sig| takes_mail(&sig.key_flags()))
+    })
+}
+
+fn is_post_quantum(subkey: &SignedPublicSubKey) -> bool {
+    matches!(
+        subkey.key.algorithm(),
+        PublicKeyAlgorithm::MlKem768X25519 | PublicKeyAlgorithm::MlKem1024X448
+    )
+}
+
+/// The subkeys flagged to take encrypted mail, else the primary key when it
+/// is. Only the ML-KEM subkeys when there are: a classical one next to them
+/// would let a quantum computer open the message (RFC 9980, section 8.1).
 fn encryption_parts(key: &SignedPublicKey) -> impl Iterator<Item = Component<'_>> {
-    let subkeys: Vec<Component<'_>> = key
-        .public_subkeys
-        .iter()
-        .filter(|subkey| {
-            subkey
-                .signatures
-                .iter()
-                .any(|sig| takes_mail(&sig.key_flags()))
-        })
+    let post_quantum = mail_subkeys(key).any(is_post_quantum);
+    let subkeys: Vec<Component<'_>> = mail_subkeys(key)
+        .filter(|subkey| !post_quantum || is_post_quantum(subkey))
         .map(Component::Subkey)
         .collect();
     let primary = subkeys.is_empty()
@@ -546,8 +609,128 @@ fn emails(key: &SignedPublicKey) -> impl Iterator<Item = String> + '_ {
 
 #[cfg(test)]
 mod tests {
-    use super::{generate, import_secret, read_public};
-    use crate::error::CoreError;
+    use pgp::{
+        composed::{
+            ArmorOptions, Deserializable, Esk, Message, MessageBuilder, SignedPublicKey,
+            SignedSecretKey,
+        },
+        crypto::{public_key::PublicKeyAlgorithm, sym::SymmetricKeyAlgorithm},
+        types::KeyDetails,
+    };
+    use rand::rngs::OsRng;
+
+    use super::{Keys, add_post_quantum, decrypt, encrypt, generate, import_secret, read_public};
+    use crate::{error::CoreError, types::Keyring};
+
+    fn keys(secret: &str) -> Keys {
+        Keys::new(&Keyring {
+            secret: vec![secret.to_owned()],
+            public: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn opens_the_rfc_9980_message_to_a_version_4_ml_kem_subkey() {
+        let keys = keys(include_str!("../testdata/pgp/rfc9980-v4.sec.asc"));
+        let (plaintext, _) = decrypt(
+            include_bytes!("../testdata/pgp/rfc9980-v4-seipd1.asc"),
+            &keys,
+            "pqc-test-key@example.com",
+        )
+        .expect("opened");
+        assert_eq!(plaintext, b"Testing\n");
+    }
+
+    #[test]
+    fn mail_to_a_key_with_an_ml_kem_subkey_is_encrypted_to_it_alone() {
+        let key = generate("<bob@example.org>").expect("a key");
+        assert!(key.post_quantum);
+        let keys = keys(&key.armored);
+        let armored = encrypt(b"hello".to_vec(), &[], &keys).expect("encrypted");
+        let (message, _) = Message::from_string(&armored).expect("a message");
+        let Message::Encrypted { esk, .. } = &message else {
+            panic!("not encrypted");
+        };
+        let [Esk::PublicKeyEncryptedSessionKey(pkesk)] = esk.as_slice() else {
+            panic!("encrypted to more than the ML-KEM subkey");
+        };
+        assert_eq!(
+            pkesk.algorithm().expect("an algorithm"),
+            PublicKeyAlgorithm::MlKem768X25519
+        );
+        let (plaintext, _) = decrypt(armored.as_bytes(), &keys, "bob@example.org").expect("opened");
+        assert_eq!(plaintext, b"hello");
+    }
+
+    #[test]
+    fn mail_from_a_sender_without_ml_kem_opens_with_a_new_key() {
+        let key = generate("<bob@example.org>").expect("a key");
+        let public = SignedSecretKey::from_string(&key.armored)
+            .expect("a key")
+            .0
+            .to_public_key();
+        let classical = public
+            .public_subkeys
+            .iter()
+            .find(|subkey| subkey.key.algorithm() == PublicKeyAlgorithm::ECDH)
+            .expect("an X25519 subkey");
+        let mut builder = MessageBuilder::from_bytes("", b"hello".to_vec())
+            .seipd_v1(OsRng, SymmetricKeyAlgorithm::AES256);
+        builder
+            .encrypt_to_key(OsRng, &classical.key)
+            .expect("encrypted");
+        let armored = builder
+            .to_armored_string(OsRng, ArmorOptions::default())
+            .expect("armored");
+        let (plaintext, _) =
+            decrypt(armored.as_bytes(), &keys(&key.armored), "alice@example.org").expect("opened");
+        assert_eq!(plaintext, b"hello");
+    }
+
+    #[test]
+    fn an_existing_key_takes_an_ml_kem_subkey_once_and_keeps_its_fingerprint() {
+        let [old] = import_secret(
+            include_bytes!("../testdata/pgp/bob.sec.asc"),
+            "bob passphrase",
+        )
+        .expect("opened")
+        .try_into()
+        .ok()
+        .expect("one key");
+        assert!(!old.post_quantum);
+        let upgraded = add_post_quantum(&old.armored).expect("upgraded");
+        assert!(upgraded.post_quantum);
+        assert_eq!(upgraded.fingerprint, old.fingerprint);
+        // Its binding holds, or reading it would leave it out.
+        let [public] = read_public(upgraded.armored.as_bytes())
+            .expect("a key")
+            .try_into()
+            .ok()
+            .expect("one key");
+        assert!(public.post_quantum);
+        let again = add_post_quantum(&upgraded.armored).expect("unchanged");
+        let subkeys = |armored: &str| {
+            SignedSecretKey::from_string(armored)
+                .expect("a key")
+                .0
+                .secret_subkeys
+                .len()
+        };
+        assert_eq!(subkeys(&again.armored), subkeys(&upgraded.armored));
+    }
+
+    #[test]
+    fn autocrypt_announces_the_classical_subkey() {
+        let key = generate("<bob@example.org>").expect("a key");
+        let announced = keys(&key.armored)
+            .autocrypt_key("bob@example.org")
+            .expect("announced");
+        let announced = SignedPublicKey::from_bytes(announced.as_slice()).expect("a key");
+        let [subkey] = announced.public_subkeys.as_slice() else {
+            panic!("one subkey");
+        };
+        assert_eq!(subkey.key.algorithm(), PublicKeyAlgorithm::ECDH);
+    }
 
     #[test]
     fn a_new_key_names_its_address_and_gives_its_public_half() {

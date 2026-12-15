@@ -391,6 +391,8 @@
     },
     "exportSecret": "Exporter la clé secrète",
     "exportWarning": "Quiconque détient ce fichier peut lire tout le courrier chiffré pour vous et signer en votre nom. Il n'est pas protégé par une phrase secrète : gardez-le en lieu sûr.",
+    "addPostQuantum": "Ajouter le chiffrement post-quantique",
+    "addPostQuantumWarning": "Le courrier chiffré pour cette clé résistera aussi aux futurs ordinateurs quantiques, depuis les apps qui le prennent en charge. Vos autres appareils ont besoin de la clé mise à jour : avec la synchronisation activée ils la reçoivent, sinon importez-la de nouveau sur chacun, faute de quoi ils n'ouvriront pas ce courrier. Partagez de nouveau votre clé publique pour que vos contacts la reçoivent.",
     "remove": "Supprimer la clé",
     "removeWarning": "Les messages chiffrés pour cette clé ne s'ouvriront plus sur aucun de vos appareils. Exportez-la d'abord pour la garder.",
     "removeOther": "Supprimer la clé de {{name}} ? Ses signatures ne pourront plus être vérifiées.",

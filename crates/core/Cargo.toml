@@ -40,7 +40,7 @@ uuid = { version = "1.18.1", features = ["v4"] }
 web-time = "1.1.0"
 webpki-roots = "1.0.12"
 percent-encoding = "2.3.2"
-pgp = "0.22.0"
+pgp = { version = "0.22.0", features = ["pqc"] }
 # rPGP takes its random numbers through rand 0.8.
 rand = { version = "0.8.6", default-features = false, features = ["getrandom"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }

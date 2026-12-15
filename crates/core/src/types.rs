@@ -356,6 +356,8 @@ pub struct Key {
     pub user_ids: Vec<String>,
     /// Seconds since the epoch: when the certificate starts to be valid for S/MIME.
     pub created_at: i64,
+    /// OpenPGP: it has an ML-KEM subkey to encrypt to.
+    pub post_quantum: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

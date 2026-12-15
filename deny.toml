@@ -11,6 +11,9 @@ ignore = [
   # makes are Curve25519. https://github.com/rpgp/rpgp/pull/573 moves rPGP to the fixed releases.
   { id = "RUSTSEC-2023-0071", reason = "rsa 0.9, through rPGP until rpgp/rpgp#573 and for S/MIME: mail is decrypted offline, so its timing can't be measured" },
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 through rPGP, until rpgp/rpgp#573" },
+  # ML-DSA signing only: the app's keys sign with Ed25519 and take ML-KEM to encrypt to. rPGP's main
+  # branch is on the fixed ml-dsa 0.1.
+  { id = "RUSTSEC-2025-0144", reason = "ml-dsa 0.0.4 through rPGP until its next release; only signing with an imported ML-DSA key reaches it" },
   # Only curve25519-dalek's AVX-512 backend, which takes a nightly compiler; the app builds on stable.
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only, nightly only" },
 ]

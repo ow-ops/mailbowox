@@ -29,6 +29,7 @@ const key = (fingerprint: string): Key => ({
   emails: ['ada@example.org'],
   userIds: [],
   createdAt: 0,
+  postQuantum: false,
 });
 
 // A fresh module, as after a restart, reading what the last one stored.
