@@ -435,7 +435,7 @@ jobs:
     name: Build and upload to TestFlight
     needs: checks
     if: ${{ forgejo.event_name == 'push' && secrets.APP_STORE_API_KEY_BASE64 != '' && secrets.APP_STORE_API_KEY_ID != '' && secrets.APP_STORE_API_ISSUER_ID != '' }}
-    runs-on: macos
+    runs-on: macos-latest
     timeout-minutes: 90
     env:
       APPLE_API_KEY: ${{ secrets.APP_STORE_API_KEY_ID }}
