@@ -33,7 +33,7 @@ RUN cd apps/app && EXPO_PUBLIC_SENTRY_DSN=$EXPO_PUBLIC_SENTRY_DSN EXPO_PUBLIC_RE
 
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN adduser -D -u 10001 -h /nonexistent -s /sbin/nologin app
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY apps/app/Caddyfile /etc/caddy/Caddyfile
