@@ -440,8 +440,8 @@ importers:
         version: 0.31.0-8
     devDependencies:
       binaryen:
-        specifier: 132.0.0
-        version: 132.0.0
+        specifier: 134.0.0
+        version: 134.0.0
 
 packages:
 
@@ -2969,8 +2969,8 @@ packages:
     resolution: {integrity: sha512-QxD8cf2eVqJOOz63z6JIN9BzvVs/dlySa5HGSBH5xtR8dPteIRQnBxxKqkNTiT6jbDTF6jAfrd4oMcND9RGbQg==}
     engines: {node: '>=0.6'}
 
-  binaryen@132.0.0:
-    resolution: {integrity: sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg==}
+  binaryen@134.0.0:
+    resolution: {integrity: sha512-iKmXcktGAG8SaA5fO89u/d+c4CI5cFttwa1jy092kLMaRsleMssPWa5cTDlc39iNVd5gzA+nv+ssqzR1eVUeJQ==}
     hasBin: true
 
   boolbase@1.0.0:
@@ -9421,7 +9421,7 @@ snapshots:
 
   big-integer@1.6.52: {}
 
-  binaryen@132.0.0: {}
+  binaryen@134.0.0: {}
 
   boolbase@1.0.0: {}
 

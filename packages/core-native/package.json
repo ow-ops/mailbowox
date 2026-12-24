@@ -39,6 +39,6 @@
   "homepage": "https://git.ow-ops.eu/ow-ops/mailbowox",
   "license": "MIT",
   "devDependencies": {
-    "binaryen": "132.0.0"
+    "binaryen": "134.0.0"
   }
 }
