@@ -198,7 +198,7 @@ jobs:
       - name: Setup Rust
         uses: https://git.ow-ops.eu/ow-ops/kit/.forgejo/actions/rust@main
         with:
-          toolchain: 1.100.1
+          toolchain: 1.101.0
           targets: aarch64-linux-android,x86_64-linux-android
           cache-key: android
 
@@ -364,9 +364,9 @@ jobs:
 
       - name: Setup Ruby
         if: ${{ matrix.artifact == 'aab' && secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
-        uses: https://github.com/ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: https://github.com/ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
           bundler-cache: true
           working-directory: ${{ github.workspace }}/apps/app
 
